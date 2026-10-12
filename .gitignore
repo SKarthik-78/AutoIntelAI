@@ -1,0 +1,29 @@
+# secrets and local state - never commit these
+.env
+*.db
+*.db.backup-*
+database/*.db*
+uploads/
+reports/
+logs/
+vector_database/
+**/vector_database/
+model/versions/
+model/retrain_report.json
+# python / tools
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.streamlit/secrets.toml
+# build output
+build/
+dist/
+*.spec.bak
+error.txt
+test_result.txt
+evaluation_results.csv
+settings.json
+tests/backend/

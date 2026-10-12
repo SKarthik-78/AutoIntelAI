@@ -1,0 +1,251 @@
+User ID,Owner Name,Email,Phone,City,Company,Vehicle Model,Manufacturing Year,Vehicle Age (Years),Fuel Type,Transmission,Mileage (km),Battery Health (%),Engine Temperature (°C),Tire Pressure (PSI),Brake Wear (%),Fuel Efficiency (km/L),Service History,Predicted Issue,Risk Level,Recommended Action
+U0001,Nikhil Reddy,nikhil.reddy1@gmail.com,+91 9396302959,Kolkata,Mercedes-Benz,Mercedes C-Class,2022,4,Hybrid,Manual,154322,85,77,28,51,19,Irregular,Battery,Medium,Service Soon
+U0002,Neha Verma,neha.verma2@gmail.com,+91 9920822000,Bengaluru,BMW,BMW X3,2023,3,Electric,Manual,127297,60,88,29,44,18,Irregular,Battery,High,Immediate Service
+U0003,Arjun Naidu,arjun.naidu3@gmail.com,+91 9636336140,Hyderabad,BMW,BMW 3 Series,2025,1,Hybrid,Automatic,82041,92,75,28,44,8,Irregular,Brake,Medium,Service Soon
+U0004,Kavya Das,kavya.das4@gmail.com,+91 9500662758,Mumbai,Mercedes-Benz,Mercedes GLC,2019,7,Hybrid,Manual,28277,98,94,30,7,8,Irregular,Engine,Low,No Action
+U0005,Priya Reddy,priya.reddy5@gmail.com,+91 9850219672,Kolkata,BMW,BMW X5,2020,6,Petrol,Manual,152170,97,91,32,78,21,Regular,Battery,High,Immediate Service
+U0006,Kavya Chowdhury,kavya.chowdhury6@gmail.com,+91 9391305355,Hyderabad,Mercedes-Benz,Mercedes S-Class,2025,1,Hybrid,Manual,175579,64,83,35,47,18,Regular,Tire,High,Immediate Service
+U0007,Vikram Gupta,vikram.gupta7@gmail.com,+91 9395659587,Delhi,Mercedes-Benz,Mercedes GLC,2018,8,Diesel,Automatic,82045,97,99,31,77,24,Regular,Tire,High,Immediate Service
+U0008,Neha Reddy,neha.reddy8@gmail.com,+91 9448155153,Visakhapatnam,BMW,BMW X5,2020,6,Petrol,Manual,80816,60,106,36,73,24,Irregular,Battery,High,Immediate Service
+U0009,Aisha Kumar,aisha.kumar9@gmail.com,+91 9920502643,Chennai,Mercedes-Benz,Mercedes GLC,2018,8,Petrol,Manual,30202,69,96,31,81,8,Regular,Engine,High,Immediate Service
+U0010,Pooja Nair,pooja.nair10@gmail.com,+91 9623038193,Jaipur,Mercedes-Benz,Mercedes S-Class,2021,5,Electric,Automatic,37771,94,93,30,66,14,Irregular,Battery,Medium,Service Soon
+U0011,Rahul Reddy,rahul.reddy11@gmail.com,+91 9314998487,Chennai,Mercedes-Benz,Mercedes GLC,2021,5,Electric,Manual,78032,68,102,33,84,17,Irregular,,High,Immediate Service
+U0012,Vikram Iyer,vikram.iyer12@gmail.com,+91 9293194279,Bengaluru,Mercedes-Benz,Mercedes C-Class,2019,7,Petrol,Automatic,167249,61,87,35,22,15,Irregular,Tire,High,Immediate Service
+U0013,Karthik Reddy,karthik.reddy13@gmail.com,+91 9982388776,Pune,BMW,BMW X5,2019,7,Hybrid,Manual,78888,63,92,34,8,15,Irregular,Tire,High,Immediate Service
+U0014,Rahul Naidu,rahul.naidu14@gmail.com,+91 9369947356,Kolkata,BMW,BMW X3,2025,1,Diesel,Manual,83601,67,97,33,32,9,Irregular,Engine,High,Immediate Service
+U0015,Sai Mehta,sai.mehta15@gmail.com,+91 9868837556,Jaipur,BMW,BMW X3,2019,7,Hybrid,Manual,177399,71,97,32,75,19,Irregular,,High,Immediate Service
+U0016,Sneha Naidu,sneha.naidu16@gmail.com,+91 9122502132,Delhi,Mercedes-Benz,Mercedes GLC,2023,3,Electric,Automatic,149868,87,101,34,63,10,Irregular,Engine,Medium,Service Soon
+U0017,Rahul Singh,rahul.singh17@gmail.com,+91 9758707938,Ahmedabad,Mercedes-Benz,Mercedes GLC,2023,3,Electric,Automatic,170894,74,93,30,62,17,Regular,Battery,Medium,Service Soon
+U0018,Sai Nair,sai.nair18@gmail.com,+91 9785142263,Jaipur,Mercedes-Benz,Mercedes S-Class,2024,2,Diesel,Automatic,22429,69,77,28,33,8,Regular,Battery,High,Immediate Service
+U0019,Rohan Verma,rohan.verma19@gmail.com,+91 9823047993,Delhi,BMW,BMW X5,2021,5,Hybrid,Manual,175613,65,75,33,68,14,Regular,Engine,High,Immediate Service
+U0020,Vivaan Naidu,vivaan.naidu20@gmail.com,+91 9647315031,Ahmedabad,Mercedes-Benz,Mercedes S-Class,2021,5,Hybrid,Automatic,176171,74,95,28,7,15,Irregular,Tire,Medium,Service Soon
+U0021,Aisha Das,aisha.das21@gmail.com,+91 9122148069,Delhi,BMW,BMW 3 Series,2024,2,Diesel,Automatic,114027,98,109,33,28,18,Irregular,Brake,High,Immediate Service
+U0022,Vikram Nair,vikram.nair22@gmail.com,+91 9274040604,Ahmedabad,Mercedes-Benz,Mercedes S-Class,2020,6,Petrol,Automatic,120305,92,78,34,17,25,Irregular,Brake,Low,No Action
+U0023,Aditya Kumar,aditya.kumar23@gmail.com,+91 9975646499,Hyderabad,Mercedes-Benz,Mercedes GLC,2024,2,Hybrid,Manual,17388,84,100,28,60,19,Irregular,Battery,Medium,Service Soon
+U0024,Sai Das,sai.das24@gmail.com,+91 9369668528,Bengaluru,Mercedes-Benz,Mercedes GLC,2022,4,Petrol,Manual,62491,67,82,33,41,8,Irregular,Brake,High,Immediate Service
+U0025,Vivaan Joshi,vivaan.joshi25@gmail.com,+91 9269168646,Chennai,Mercedes-Benz,Mercedes S-Class,2023,3,Diesel,Manual,5958,63,92,32,83,18,Irregular,Battery,High,Immediate Service
+U0026,Neha Reddy,neha.reddy26@gmail.com,+91 9226764785,Chennai,BMW,BMW X5,2024,2,Petrol,Manual,167672,94,109,30,26,25,Irregular,Engine,High,Immediate Service
+U0027,Neha Mehta,neha.mehta27@gmail.com,+91 9875812759,Delhi,BMW,BMW X5,2022,4,Electric,Manual,111027,86,90,29,45,19,Irregular,Brake,Medium,Service Soon
+U0028,Pooja Joshi,pooja.joshi28@gmail.com,+91 9304351949,Delhi,Mercedes-Benz,Mercedes C-Class,2021,5,Petrol,Manual,56665,100,89,32,20,17,Regular,,Low,No Action
+U0029,Rohan Joshi,rohan.joshi29@gmail.com,+91 9230207115,Kolkata,BMW,BMW 3 Series,2018,8,Electric,Automatic,17176,79,90,35,22,9,Regular,Brake,Medium,Service Soon
+U0030,Vikram Iyer,vikram.iyer30@gmail.com,+91 9207406397,Pune,BMW,BMW X3,2020,6,Hybrid,Manual,55924,74,93,31,29,8,Regular,Battery,Medium,Service Soon
+U0031,Kavya Nair,kavya.nair31@gmail.com,+91 9120675748,Hyderabad,Mercedes-Benz,Mercedes GLC,2023,3,Petrol,Automatic,131694,93,107,29,33,14,Regular,,High,Immediate Service
+U0032,Arjun Kumar,arjun.kumar32@gmail.com,+91 9819318094,Pune,Mercedes-Benz,Mercedes S-Class,2021,5,Electric,Automatic,79260,100,77,36,57,25,Regular,Tire,Medium,Service Soon
+U0033,Vikram Naidu,vikram.naidu33@gmail.com,+91 9490910660,Pune,Mercedes-Benz,Mercedes S-Class,2019,7,Electric,Automatic,116055,71,98,34,30,17,Irregular,Brake,Medium,Service Soon
+U0034,Ananya Das,ananya.das34@gmail.com,+91 9646889763,Pune,Mercedes-Benz,Mercedes GLC,2025,1,Petrol,Automatic,48497,85,98,32,78,11,Regular,Tire,High,Immediate Service
+U0035,Vivaan Iyer,vivaan.iyer35@gmail.com,+91 9511528383,Ahmedabad,BMW,BMW X5,2021,5,Diesel,Manual,26605,93,89,30,62,17,Irregular,Tire,Medium,Service Soon
+U0036,Aisha Naidu,aisha.naidu36@gmail.com,+91 9573260478,Jaipur,Mercedes-Benz,Mercedes GLC,2023,3,Petrol,Manual,113672,88,81,34,34,15,Irregular,,Low,No Action
+U0037,Vikram Nair,vikram.nair37@gmail.com,+91 9681010630,Hyderabad,BMW,BMW 3 Series,2025,1,Electric,Automatic,12439,86,99,28,29,10,Irregular,Tire,Medium,Service Soon
+U0038,Ananya Singh,ananya.singh38@gmail.com,+91 9820310169,Visakhapatnam,Mercedes-Benz,Mercedes C-Class,2024,2,Electric,Automatic,162833,82,109,29,85,14,Regular,,High,Immediate Service
+U0039,Vivaan Singh,vivaan.singh39@gmail.com,+91 9129725395,Jaipur,Mercedes-Benz,Mercedes C-Class,2019,7,Petrol,Manual,7779,94,110,28,54,15,Regular,Tire,High,Immediate Service
+U0040,Aarav Singh,aarav.singh40@gmail.com,+91 9123222671,Chennai,Mercedes-Benz,Mercedes S-Class,2019,7,Electric,Manual,63853,72,91,31,7,9,Irregular,Battery,Medium,Service Soon
+U0041,Sneha Singh,sneha.singh41@gmail.com,+91 9924870190,Pune,BMW,BMW X3,2024,2,Hybrid,Automatic,151261,90,85,35,83,19,Irregular,,High,Immediate Service
+U0042,Sai Rao,sai.rao42@gmail.com,+91 9601717760,Mumbai,BMW,BMW X5,2018,8,Hybrid,Automatic,62589,89,82,36,7,24,Irregular,Brake,Low,No Action
+U0043,Ananya Iyer,ananya.iyer43@gmail.com,+91 9416385094,Mumbai,Mercedes-Benz,Mercedes C-Class,2023,3,Diesel,Automatic,126606,62,75,28,19,18,Irregular,Engine,High,Immediate Service
+U0044,Sneha Reddy,sneha.reddy44@gmail.com,+91 9353679056,Ahmedabad,BMW,BMW X3,2020,6,Electric,Manual,101511,60,75,29,29,12,Regular,,High,Immediate Service
+U0045,Nikhil Das,nikhil.das45@gmail.com,+91 9382170296,Jaipur,Mercedes-Benz,Mercedes S-Class,2023,3,Electric,Automatic,41170,67,90,31,82,19,Regular,,High,Immediate Service
+U0046,Karthik Chowdhury,karthik.chowdhury46@gmail.com,+91 9873415056,Bengaluru,BMW,BMW X3,2019,7,Hybrid,Manual,66154,98,109,31,56,18,Irregular,,High,Immediate Service
+U0047,Kavya Das,kavya.das47@gmail.com,+91 9454175458,Jaipur,Mercedes-Benz,Mercedes C-Class,2018,8,Electric,Manual,141629,91,96,36,15,19,Regular,Engine,Medium,Service Soon
+U0048,Diya Gupta,diya.gupta48@gmail.com,+91 9617620275,Delhi,Mercedes-Benz,Mercedes C-Class,2021,5,Diesel,Automatic,43477,88,96,29,86,22,Irregular,Tire,High,Immediate Service
+U0049,Pooja Sharma,pooja.sharma49@gmail.com,+91 9857507208,Visakhapatnam,Mercedes-Benz,Mercedes GLC,2022,4,Diesel,Automatic,44697,86,75,28,65,24,Irregular,,Medium,Service Soon
+U0050,Rahul Mehta,rahul.mehta50@gmail.com,+91 9434176342,Bengaluru,BMW,BMW X3,2018,8,Diesel,Manual,167482,89,98,35,60,13,Regular,Battery,Medium,Service Soon
+U0051,Rohan Naidu,rohan.naidu51@gmail.com,+91 9427582807,Kolkata,Mercedes-Benz,Mercedes C-Class,2018,8,Diesel,Manual,87493,64,109,30,40,25,Regular,Brake,High,Immediate Service
+U0052,Ananya Gupta,ananya.gupta52@gmail.com,+91 9475414157,Mumbai,BMW,BMW X3,2023,3,Diesel,Manual,68404,93,91,36,88,16,Irregular,Brake,High,Immediate Service
+U0053,Neha Patel,neha.patel53@gmail.com,+91 9246721125,Ahmedabad,BMW,BMW X5,2025,1,Hybrid,Manual,128317,77,95,31,21,13,Regular,,Medium,Service Soon
+U0054,Vikram Naidu,vikram.naidu54@gmail.com,+91 9684156023,Chennai,Mercedes-Benz,Mercedes S-Class,2022,4,Electric,Manual,120247,75,78,29,40,22,Regular,,Medium,Service Soon
+U0055,Rohan Nair,rohan.nair55@gmail.com,+91 9408657797,Chennai,Mercedes-Benz,Mercedes S-Class,2018,8,Diesel,Automatic,172235,97,76,36,50,17,Irregular,Tire,Medium,Service Soon
+U0056,Aisha Sharma,aisha.sharma56@gmail.com,+91 9649775728,Pune,BMW,BMW X5,2021,5,Electric,Automatic,95198,74,109,31,11,17,Irregular,Battery,High,Immediate Service
+U0057,Kavya Gupta,kavya.gupta57@gmail.com,+91 9134398066,Bengaluru,Mercedes-Benz,Mercedes C-Class,2021,5,Electric,Manual,142899,84,90,29,6,23,Regular,,Low,No Action
+U0058,Diya Reddy,diya.reddy58@gmail.com,+91 9337325652,Jaipur,Mercedes-Benz,Mercedes GLC,2023,3,Electric,Automatic,34134,72,97,29,68,17,Irregular,Tire,Medium,Service Soon
+U0059,Aditya Naidu,aditya.naidu59@gmail.com,+91 9974147595,Kolkata,BMW,BMW X5,2018,8,Diesel,Manual,46993,100,88,34,46,14,Regular,Engine,Medium,Service Soon
+U0060,Priya Reddy,priya.reddy60@gmail.com,+91 9148542444,Bengaluru,BMW,BMW X3,2018,8,Petrol,Automatic,106278,81,104,31,62,24,Regular,Battery,High,Immediate Service
+U0061,Aarav Mehta,aarav.mehta61@gmail.com,+91 9775279603,Delhi,Mercedes-Benz,Mercedes S-Class,2019,7,Petrol,Manual,47178,85,84,33,66,20,Regular,Brake,Medium,Service Soon
+U0062,Sai Gupta,sai.gupta62@gmail.com,+91 9700077409,Hyderabad,Mercedes-Benz,Mercedes S-Class,2021,5,Diesel,Automatic,102497,88,81,35,5,23,Irregular,Tire,Low,No Action
+U0063,Meera Rao,meera.rao63@gmail.com,+91 9581914835,Jaipur,Mercedes-Benz,Mercedes C-Class,2020,6,Hybrid,Manual,44989,92,84,29,44,21,Regular,Battery,Medium,Service Soon
+U0064,Aditya Reddy,aditya.reddy64@gmail.com,+91 9947934319,Mumbai,BMW,BMW X5,2024,2,Hybrid,Manual,106755,85,97,36,33,21,Regular,Tire,Medium,Service Soon
+U0065,Meera Joshi,meera.joshi65@gmail.com,+91 9170774764,Bengaluru,Mercedes-Benz,Mercedes C-Class,2021,5,Electric,Automatic,52176,86,88,29,32,16,Regular,Engine,Low,No Action
+U0066,Vikram Naidu,vikram.naidu66@gmail.com,+91 9902064937,Delhi,Mercedes-Benz,Mercedes S-Class,2021,5,Petrol,Automatic,176662,78,80,30,52,17,Irregular,Brake,Medium,Service Soon
+U0067,Nikhil Joshi,nikhil.joshi67@gmail.com,+91 9923694276,Delhi,BMW,BMW 3 Series,2020,6,Petrol,Manual,140613,94,92,34,88,24,Irregular,Engine,High,Immediate Service
+U0068,Neha Das,neha.das68@gmail.com,+91 9426007389,Bengaluru,BMW,BMW X3,2021,5,Petrol,Manual,56184,100,84,28,80,23,Regular,Brake,High,Immediate Service
+U0069,Neha Reddy,neha.reddy69@gmail.com,+91 9444265652,Bengaluru,BMW,BMW 3 Series,2023,3,Hybrid,Automatic,164859,88,80,29,9,25,Regular,Tire,Low,No Action
+U0070,Aarav Das,aarav.das70@gmail.com,+91 9129762633,Ahmedabad,Mercedes-Benz,Mercedes S-Class,2018,8,Electric,Automatic,178621,74,98,33,83,21,Irregular,Brake,High,Immediate Service
+U0071,Pooja Gupta,pooja.gupta71@gmail.com,+91 9830997452,Mumbai,BMW,BMW 3 Series,2024,2,Electric,Manual,53801,96,84,36,53,9,Irregular,Battery,Medium,Service Soon
+U0072,Vivaan Joshi,vivaan.joshi72@gmail.com,+91 9456241554,Kolkata,BMW,BMW X5,2020,6,Electric,Automatic,164788,67,93,36,54,23,Regular,,High,Immediate Service
+U0073,Neha Chowdhury,neha.chowdhury73@gmail.com,+91 9585841849,Delhi,BMW,BMW X3,2019,7,Electric,Manual,150933,86,88,36,8,23,Regular,Engine,Low,No Action
+U0074,Rahul Verma,rahul.verma74@gmail.com,+91 9369876801,Kolkata,BMW,BMW 3 Series,2024,2,Electric,Automatic,124111,89,91,29,8,16,Irregular,Engine,Low,No Action
+U0075,Aarav Kumar,aarav.kumar75@gmail.com,+91 9308461709,Chennai,Mercedes-Benz,Mercedes GLC,2023,3,Electric,Automatic,32136,77,100,36,69,22,Regular,Engine,Medium,Service Soon
+U0076,Rahul Chowdhury,rahul.chowdhury76@gmail.com,+91 9751705646,Ahmedabad,Mercedes-Benz,Mercedes S-Class,2024,2,Petrol,Automatic,78994,99,90,35,11,8,Regular,Tire,Low,No Action
+U0077,Aditya Naidu,aditya.naidu77@gmail.com,+91 9819105562,Mumbai,BMW,BMW X3,2020,6,Petrol,Automatic,52471,77,100,29,34,19,Irregular,,Medium,Service Soon
+U0078,Ananya Kumar,ananya.kumar78@gmail.com,+91 9910419400,Bengaluru,Mercedes-Benz,Mercedes S-Class,2022,4,Diesel,Automatic,9851,78,78,30,40,23,Regular,Engine,Medium,Service Soon
+U0079,Sneha Naidu,sneha.naidu79@gmail.com,+91 9952012699,Mumbai,BMW,BMW X3,2024,2,Petrol,Automatic,99522,87,105,30,34,10,Irregular,Brake,High,Immediate Service
+U0080,Sai Naidu,sai.naidu80@gmail.com,+91 9443350203,Ahmedabad,BMW,BMW X3,2022,4,Electric,Manual,179650,85,99,31,16,16,Regular,Battery,Medium,Service Soon
+U0081,Aarav Singh,aarav.singh81@gmail.com,+91 9603294203,Bengaluru,Mercedes-Benz,Mercedes S-Class,2025,1,Electric,Manual,48116,68,87,35,16,25,Regular,Battery,High,Immediate Service
+U0082,Kavya Verma,kavya.verma82@gmail.com,+91 9551692186,Jaipur,BMW,BMW X5,2022,4,Electric,Automatic,31226,64,87,32,83,16,Irregular,,High,Immediate Service
+U0083,Diya Patel,diya.patel83@gmail.com,+91 9527635032,Mumbai,BMW,BMW X5,2018,8,Hybrid,Manual,86860,90,88,32,34,10,Irregular,,Low,No Action
+U0084,Rohan Patel,rohan.patel84@gmail.com,+91 9291758934,Hyderabad,BMW,BMW X3,2024,2,Petrol,Manual,168096,84,104,33,35,23,Regular,Tire,High,Immediate Service
+U0085,Aditya Chowdhury,aditya.chowdhury85@gmail.com,+91 9433361185,Chennai,Mercedes-Benz,Mercedes S-Class,2021,5,Electric,Manual,53792,95,110,33,34,14,Irregular,Brake,High,Immediate Service
+U0086,Karthik Das,karthik.das86@gmail.com,+91 9277477667,Jaipur,Mercedes-Benz,Mercedes C-Class,2023,3,Electric,Automatic,11930,65,93,32,10,12,Regular,,High,Immediate Service
+U0087,Sai Naidu,sai.naidu87@gmail.com,+91 9402556838,Delhi,Mercedes-Benz,Mercedes C-Class,2023,3,Hybrid,Automatic,127535,60,85,28,29,23,Irregular,Engine,High,Immediate Service
+U0088,Aditya Gupta,aditya.gupta88@gmail.com,+91 9343754514,Mumbai,Mercedes-Benz,Mercedes GLC,2025,1,Diesel,Automatic,31205,99,91,29,90,19,Irregular,Tire,High,Immediate Service
+U0089,Diya Sharma,diya.sharma89@gmail.com,+91 9756294097,Jaipur,Mercedes-Benz,Mercedes C-Class,2020,6,Hybrid,Manual,45402,75,78,35,14,23,Regular,Engine,Medium,Service Soon
+U0090,Sai Kumar,sai.kumar90@gmail.com,+91 9829784590,Jaipur,BMW,BMW X3,2021,5,Diesel,Automatic,65861,67,95,28,19,18,Irregular,Engine,High,Immediate Service
+U0091,Priya Nair,priya.nair91@gmail.com,+91 9530003101,Chennai,BMW,BMW 3 Series,2023,3,Electric,Manual,121521,87,75,30,28,14,Regular,Brake,Low,No Action
+U0092,Rohan Kumar,rohan.kumar92@gmail.com,+91 9848114636,Chennai,Mercedes-Benz,Mercedes C-Class,2018,8,Diesel,Automatic,94184,70,79,33,10,9,Regular,Battery,Medium,Service Soon
+U0093,Arjun Reddy,arjun.reddy93@gmail.com,+91 9765737942,Chennai,BMW,BMW X3,2018,8,Electric,Automatic,78745,72,100,36,83,14,Irregular,Battery,High,Immediate Service
+U0094,Aditya Verma,aditya.verma94@gmail.com,+91 9569987159,Chennai,Mercedes-Benz,Mercedes GLC,2024,2,Petrol,Automatic,46709,91,81,33,73,13,Irregular,Tire,High,Immediate Service
+U0095,Neha Iyer,neha.iyer95@gmail.com,+91 9298077673,Delhi,BMW,BMW X5,2024,2,Hybrid,Manual,73416,97,94,28,34,19,Regular,Tire,Low,No Action
+U0096,Meera Reddy,meera.reddy96@gmail.com,+91 9278715179,Bengaluru,Mercedes-Benz,Mercedes C-Class,2023,3,Electric,Automatic,165345,98,88,30,16,11,Regular,Brake,Low,No Action
+U0097,Karthik Das,karthik.das97@gmail.com,+91 9681706495,Kolkata,BMW,BMW X3,2023,3,Electric,Automatic,7653,99,86,31,69,8,Irregular,Engine,Medium,Service Soon
+U0098,Meera Iyer,meera.iyer98@gmail.com,+91 9248143935,Pune,Mercedes-Benz,Mercedes C-Class,2024,2,Hybrid,Automatic,148406,99,77,33,55,25,Irregular,Tire,Medium,Service Soon
+U0099,Aditya Iyer,aditya.iyer99@gmail.com,+91 9244563841,Jaipur,BMW,BMW X3,2024,2,Electric,Manual,35175,97,103,34,19,21,Irregular,Engine,High,Immediate Service
+U0100,Arjun Nair,arjun.nair100@gmail.com,+91 9918705649,Visakhapatnam,BMW,BMW X3,2020,6,Petrol,Manual,51105,64,96,31,7,19,Regular,Brake,High,Immediate Service
+U0101,Pooja Chowdhury,pooja.chowdhury101@gmail.com,+91 9454834717,Ahmedabad,Mercedes-Benz,Mercedes C-Class,2020,6,Diesel,Automatic,99667,86,83,36,58,18,Regular,Tire,Medium,Service Soon
+U0102,Neha Singh,neha.singh102@gmail.com,+91 9757462112,Visakhapatnam,Mercedes-Benz,Mercedes GLC,2022,4,Electric,Manual,53515,72,99,34,55,23,Regular,Tire,Medium,Service Soon
+U0103,Pooja Chowdhury,pooja.chowdhury103@gmail.com,+91 9804800902,Bengaluru,BMW,BMW X3,2018,8,Petrol,Automatic,76434,92,89,32,26,18,Regular,Engine,Low,No Action
+U0104,Vikram Rao,vikram.rao104@gmail.com,+91 9661115574,Pune,BMW,BMW X3,2023,3,Diesel,Manual,128169,75,98,34,7,17,Regular,Engine,Medium,Service Soon
+U0105,Rohan Naidu,rohan.naidu105@gmail.com,+91 9104593687,Mumbai,Mercedes-Benz,Mercedes S-Class,2021,5,Hybrid,Automatic,46059,65,108,33,84,20,Irregular,Engine,High,Immediate Service
+U0106,Rohan Mehta,rohan.mehta106@gmail.com,+91 9177012331,Delhi,Mercedes-Benz,Mercedes GLC,2023,3,Petrol,Automatic,117089,82,91,35,78,11,Irregular,Battery,High,Immediate Service
+U0107,Karthik Naidu,karthik.naidu107@gmail.com,+91 9824652851,Delhi,Mercedes-Benz,Mercedes C-Class,2024,2,Diesel,Automatic,6985,61,80,36,28,24,Regular,Brake,High,Immediate Service
+U0108,Priya Naidu,priya.naidu108@gmail.com,+91 9175590019,Ahmedabad,BMW,BMW 3 Series,2025,1,Petrol,Manual,82536,93,102,29,77,24,Irregular,Engine,High,Immediate Service
+U0109,Rahul Chowdhury,rahul.chowdhury109@gmail.com,+91 9533480620,Kolkata,Mercedes-Benz,Mercedes C-Class,2019,7,Electric,Manual,152081,93,104,30,13,23,Regular,Brake,High,Immediate Service
+U0110,Aisha Verma,aisha.verma110@gmail.com,+91 9758743868,Hyderabad,BMW,BMW 3 Series,2019,7,Hybrid,Manual,132863,81,97,33,38,17,Irregular,Brake,Medium,Service Soon
+U0111,Ishita Verma,ishita.verma111@gmail.com,+91 9552049789,Delhi,BMW,BMW 3 Series,2023,3,Diesel,Automatic,104088,92,75,28,74,16,Irregular,,High,Immediate Service
+U0112,Aditya Verma,aditya.verma112@gmail.com,+91 9640799828,Chennai,Mercedes-Benz,Mercedes GLC,2024,2,Hybrid,Manual,19462,92,107,31,52,10,Regular,Battery,High,Immediate Service
+U0113,Kavya Mehta,kavya.mehta113@gmail.com,+91 9149779024,Visakhapatnam,Mercedes-Benz,Mercedes GLC,2024,2,Diesel,Automatic,108600,62,98,30,25,20,Regular,Battery,High,Immediate Service
+U0114,Aditya Nair,aditya.nair114@gmail.com,+91 9161651952,Pune,BMW,BMW X3,2025,1,Petrol,Automatic,13303,95,103,33,42,15,Irregular,,High,Immediate Service
+U0115,Pooja Reddy,pooja.reddy115@gmail.com,+91 9967150872,Bengaluru,Mercedes-Benz,Mercedes C-Class,2025,1,Petrol,Automatic,163758,62,105,29,9,23,Regular,Tire,High,Immediate Service
+U0116,Rahul Patel,rahul.patel116@gmail.com,+91 9674287334,Mumbai,BMW,BMW X3,2020,6,Diesel,Automatic,129345,70,103,31,12,25,Regular,Battery,High,Immediate Service
+U0117,Vikram Kumar,vikram.kumar117@gmail.com,+91 9370203446,Jaipur,Mercedes-Benz,Mercedes GLC,2025,1,Hybrid,Automatic,83413,75,95,29,63,18,Irregular,Battery,Medium,Service Soon
+U0118,Aisha Patel,aisha.patel118@gmail.com,+91 9362021893,Ahmedabad,BMW,BMW X3,2024,2,Electric,Automatic,158806,94,85,31,64,9,Irregular,Battery,Medium,Service Soon
+U0119,Priya Rao,priya.rao119@gmail.com,+91 9334538122,Jaipur,Mercedes-Benz,Mercedes S-Class,2024,2,Petrol,Manual,21358,88,86,28,57,17,Regular,Brake,Medium,Service Soon
+U0120,Sai Kumar,sai.kumar120@gmail.com,+91 9523393908,Mumbai,BMW,BMW 3 Series,2022,4,Petrol,Manual,120670,78,83,28,41,14,Irregular,Tire,Medium,Service Soon
+U0121,Vikram Rao,vikram.rao121@gmail.com,+91 9606873348,Delhi,Mercedes-Benz,Mercedes S-Class,2022,4,Diesel,Automatic,8969,97,78,34,33,21,Regular,Battery,Low,No Action
+U0122,Rahul Patel,rahul.patel122@gmail.com,+91 9463746902,Pune,BMW,BMW 3 Series,2022,4,Electric,Automatic,29712,85,75,36,10,12,Irregular,Brake,Low,No Action
+U0123,Pooja Chowdhury,pooja.chowdhury123@gmail.com,+91 9694523468,Ahmedabad,Mercedes-Benz,Mercedes GLC,2024,2,Petrol,Manual,145010,82,89,28,31,10,Regular,,Low,No Action
+U0124,Sai Naidu,sai.naidu124@gmail.com,+91 9435737327,Ahmedabad,BMW,BMW X5,2023,3,Electric,Automatic,46158,85,93,30,85,25,Regular,Brake,High,Immediate Service
+U0125,Nikhil Rao,nikhil.rao125@gmail.com,+91 9466508530,Chennai,Mercedes-Benz,Mercedes GLC,2020,6,Electric,Manual,179436,69,93,31,22,8,Irregular,Brake,High,Immediate Service
+U0126,Sneha Mehta,sneha.mehta126@gmail.com,+91 9805277901,Pune,BMW,BMW X3,2025,1,Electric,Manual,72009,63,96,30,67,17,Regular,,High,Immediate Service
+U0127,Aditya Kumar,aditya.kumar127@gmail.com,+91 9146969048,Kolkata,BMW,BMW X3,2024,2,Electric,Automatic,69045,70,82,29,53,16,Regular,,Medium,Service Soon
+U0128,Ananya Sharma,ananya.sharma128@gmail.com,+91 9193802069,Jaipur,Mercedes-Benz,Mercedes S-Class,2020,6,Electric,Automatic,26430,99,75,29,50,25,Regular,Tire,Medium,Service Soon
+U0129,Pooja Chowdhury,pooja.chowdhury129@gmail.com,+91 9397675000,Bengaluru,Mercedes-Benz,Mercedes GLC,2025,1,Diesel,Automatic,15281,91,83,29,27,11,Irregular,,Low,No Action
+U0130,Diya Nair,diya.nair130@gmail.com,+91 9435550289,Jaipur,Mercedes-Benz,Mercedes GLC,2022,4,Electric,Manual,120806,63,101,35,54,9,Regular,Tire,High,Immediate Service
+U0131,Neha Patel,neha.patel131@gmail.com,+91 9563154232,Mumbai,Mercedes-Benz,Mercedes C-Class,2023,3,Diesel,Manual,79739,84,106,34,39,8,Irregular,Brake,High,Immediate Service
+U0132,Arjun Reddy,arjun.reddy132@gmail.com,+91 9992522346,Jaipur,Mercedes-Benz,Mercedes S-Class,2020,6,Petrol,Manual,50901,62,105,36,70,24,Irregular,,High,Immediate Service
+U0133,Neha Patel,neha.patel133@gmail.com,+91 9290266230,Mumbai,Mercedes-Benz,Mercedes GLC,2019,7,Hybrid,Automatic,6444,67,84,29,63,20,Regular,Battery,High,Immediate Service
+U0134,Vivaan Gupta,vivaan.gupta134@gmail.com,+91 9548991647,Mumbai,Mercedes-Benz,Mercedes S-Class,2022,4,Electric,Automatic,57821,92,95,34,79,22,Irregular,Battery,High,Immediate Service
+U0135,Meera Singh,meera.singh135@gmail.com,+91 9858883846,Bengaluru,BMW,BMW 3 Series,2024,2,Diesel,Manual,156582,82,80,30,5,24,Irregular,Tire,Low,No Action
+U0136,Kavya Das,kavya.das136@gmail.com,+91 9322892723,Mumbai,BMW,BMW X3,2020,6,Petrol,Automatic,79165,93,96,30,48,22,Irregular,,Medium,Service Soon
+U0137,Pooja Chowdhury,pooja.chowdhury137@gmail.com,+91 9388556609,Hyderabad,BMW,BMW 3 Series,2023,3,Hybrid,Automatic,99074,84,96,30,63,23,Regular,Tire,Medium,Service Soon
+U0138,Rohan Das,rohan.das138@gmail.com,+91 9656414085,Jaipur,BMW,BMW 3 Series,2018,8,Electric,Automatic,94091,87,86,33,65,10,Regular,Engine,Medium,Service Soon
+U0139,Ishita Nair,ishita.nair139@gmail.com,+91 9935379479,Pune,BMW,BMW X5,2019,7,Diesel,Manual,107050,62,81,35,33,13,Irregular,Brake,High,Immediate Service
+U0140,Rahul Joshi,rahul.joshi140@gmail.com,+91 9939904176,Jaipur,BMW,BMW 3 Series,2023,3,Petrol,Automatic,138242,81,84,31,42,17,Irregular,Brake,Medium,Service Soon
+U0141,Vivaan Sharma,vivaan.sharma141@gmail.com,+91 9972381023,Jaipur,BMW,BMW 3 Series,2025,1,Petrol,Manual,63755,76,105,32,44,13,Regular,Tire,High,Immediate Service
+U0142,Neha Rao,neha.rao142@gmail.com,+91 9870066628,Kolkata,BMW,BMW X5,2023,3,Petrol,Automatic,121350,99,86,31,53,18,Irregular,,Medium,Service Soon
+U0143,Aditya Chowdhury,aditya.chowdhury143@gmail.com,+91 9661281417,Ahmedabad,BMW,BMW 3 Series,2019,7,Diesel,Manual,151043,99,86,35,15,18,Regular,Brake,Low,No Action
+U0144,Priya Sharma,priya.sharma144@gmail.com,+91 9921662146,Visakhapatnam,Mercedes-Benz,Mercedes S-Class,2024,2,Hybrid,Automatic,154949,75,75,33,34,24,Irregular,Engine,Medium,Service Soon
+U0145,Aditya Nair,aditya.nair145@gmail.com,+91 9127831532,Pune,Mercedes-Benz,Mercedes C-Class,2025,1,Hybrid,Manual,155193,98,104,34,84,23,Irregular,Battery,High,Immediate Service
+U0146,Priya Joshi,priya.joshi146@gmail.com,+91 9388308122,Pune,BMW,BMW 3 Series,2021,5,Diesel,Manual,140109,90,100,34,69,18,Regular,Tire,Medium,Service Soon
+U0147,Nikhil Joshi,nikhil.joshi147@gmail.com,+91 9465981650,Chennai,Mercedes-Benz,Mercedes C-Class,2019,7,Diesel,Manual,60850,74,98,35,62,17,Regular,Engine,Medium,Service Soon
+U0148,Vikram Mehta,vikram.mehta148@gmail.com,+91 9556843776,Bengaluru,Mercedes-Benz,Mercedes C-Class,2025,1,Petrol,Manual,84126,90,89,30,75,10,Irregular,Tire,High,Immediate Service
+U0149,Karthik Das,karthik.das149@gmail.com,+91 9228141208,Jaipur,BMW,BMW 3 Series,2019,7,Hybrid,Automatic,82058,62,91,36,64,20,Irregular,Engine,High,Immediate Service
+U0150,Aditya Reddy,aditya.reddy150@gmail.com,+91 9422034348,Ahmedabad,BMW,BMW X5,2019,7,Electric,Manual,16339,63,93,33,77,22,Regular,Battery,High,Immediate Service
+U0151,Rohan Singh,rohan.singh151@gmail.com,+91 9328606319,Chennai,BMW,BMW 3 Series,2022,4,Petrol,Manual,96786,64,80,34,52,16,Regular,,High,Immediate Service
+U0152,Sai Nair,sai.nair152@gmail.com,+91 9322352240,Hyderabad,BMW,BMW X5,2024,2,Petrol,Automatic,9722,65,93,29,52,18,Irregular,Brake,High,Immediate Service
+U0153,Neha Singh,neha.singh153@gmail.com,+91 9945706577,Hyderabad,Mercedes-Benz,Mercedes C-Class,2020,6,Electric,Automatic,162336,63,87,29,35,14,Regular,Tire,High,Immediate Service
+U0154,Aditya Gupta,aditya.gupta154@gmail.com,+91 9700238528,Kolkata,Mercedes-Benz,Mercedes C-Class,2020,6,Hybrid,Automatic,47992,66,109,30,54,23,Irregular,Brake,High,Immediate Service
+U0155,Ananya Chowdhury,ananya.chowdhury155@gmail.com,+91 9204129656,Pune,Mercedes-Benz,Mercedes GLC,2018,8,Hybrid,Automatic,164456,85,99,30,23,15,Irregular,Engine,Medium,Service Soon
+U0156,Rahul Iyer,rahul.iyer156@gmail.com,+91 9967799034,Jaipur,BMW,BMW X3,2018,8,Petrol,Automatic,97910,85,97,32,87,22,Irregular,,High,Immediate Service
+U0157,Neha Kumar,neha.kumar157@gmail.com,+91 9171737739,Hyderabad,BMW,BMW 3 Series,2019,7,Petrol,Automatic,161151,98,100,35,80,16,Regular,Tire,High,Immediate Service
+U0158,Pooja Gupta,pooja.gupta158@gmail.com,+91 9499328780,Bengaluru,Mercedes-Benz,Mercedes S-Class,2019,7,Hybrid,Automatic,165165,90,92,36,41,14,Irregular,Battery,Medium,Service Soon
+U0159,Aisha Das,aisha.das159@gmail.com,+91 9690250605,Hyderabad,Mercedes-Benz,Mercedes GLC,2018,8,Diesel,Manual,40863,72,110,34,56,23,Irregular,,High,Immediate Service
+U0160,Vivaan Chowdhury,vivaan.chowdhury160@gmail.com,+91 9718286757,Bengaluru,Mercedes-Benz,Mercedes GLC,2021,5,Electric,Automatic,67696,69,87,36,10,10,Irregular,Brake,High,Immediate Service
+U0161,Vivaan Das,vivaan.das161@gmail.com,+91 9227375190,Delhi,Mercedes-Benz,Mercedes S-Class,2019,7,Electric,Manual,28181,98,108,34,85,15,Irregular,Battery,High,Immediate Service
+U0162,Aditya Rao,aditya.rao162@gmail.com,+91 9350706199,Mumbai,BMW,BMW X5,2025,1,Diesel,Manual,127546,77,103,28,29,14,Irregular,,High,Immediate Service
+U0163,Karthik Kumar,karthik.kumar163@gmail.com,+91 9922323443,Hyderabad,Mercedes-Benz,Mercedes S-Class,2018,8,Electric,Manual,152671,89,103,30,31,24,Irregular,Engine,High,Immediate Service
+U0164,Priya Sharma,priya.sharma164@gmail.com,+91 9349383401,Kolkata,Mercedes-Benz,Mercedes S-Class,2020,6,Electric,Automatic,115322,85,84,34,89,16,Irregular,Brake,High,Immediate Service
+U0165,Sneha Rao,sneha.rao165@gmail.com,+91 9872500786,Kolkata,BMW,BMW X5,2025,1,Electric,Manual,110331,84,100,28,51,21,Regular,Tire,Medium,Service Soon
+U0166,Kavya Reddy,kavya.reddy166@gmail.com,+91 9104978192,Bengaluru,BMW,BMW X5,2022,4,Hybrid,Manual,24446,65,101,34,57,18,Regular,,High,Immediate Service
+U0167,Rohan Iyer,rohan.iyer167@gmail.com,+91 9583294877,Kolkata,BMW,BMW 3 Series,2024,2,Diesel,Manual,163500,98,85,32,64,22,Irregular,Tire,Medium,Service Soon
+U0168,Pooja Das,pooja.das168@gmail.com,+91 9299325163,Ahmedabad,BMW,BMW 3 Series,2018,8,Diesel,Manual,77620,100,110,30,79,13,Regular,,High,Immediate Service
+U0169,Arjun Reddy,arjun.reddy169@gmail.com,+91 9901345483,Bengaluru,BMW,BMW 3 Series,2020,6,Petrol,Automatic,96651,67,110,32,66,12,Regular,Tire,High,Immediate Service
+U0170,Sneha Sharma,sneha.sharma170@gmail.com,+91 9639411775,Kolkata,BMW,BMW 3 Series,2025,1,Electric,Automatic,152054,100,81,32,14,11,Irregular,Engine,Low,No Action
+U0171,Vivaan Chowdhury,vivaan.chowdhury171@gmail.com,+91 9544765440,Pune,BMW,BMW X5,2025,1,Diesel,Manual,9007,73,82,33,66,14,Irregular,Brake,Medium,Service Soon
+U0172,Arjun Kumar,arjun.kumar172@gmail.com,+91 9756313519,Jaipur,Mercedes-Benz,Mercedes S-Class,2024,2,Petrol,Manual,54006,87,76,36,86,16,Irregular,Engine,High,Immediate Service
+U0173,Diya Iyer,diya.iyer173@gmail.com,+91 9246133798,Bengaluru,Mercedes-Benz,Mercedes S-Class,2024,2,Hybrid,Manual,21399,93,87,36,48,8,Regular,Battery,Medium,Service Soon
+U0174,Aarav Naidu,aarav.naidu174@gmail.com,+91 9579819919,Pune,Mercedes-Benz,Mercedes C-Class,2018,8,Diesel,Automatic,40381,91,108,34,22,13,Regular,Tire,High,Immediate Service
+U0175,Kavya Mehta,kavya.mehta175@gmail.com,+91 9238645482,Chennai,Mercedes-Benz,Mercedes GLC,2018,8,Electric,Automatic,12101,75,102,32,69,25,Regular,Tire,Medium,Service Soon
+U0176,Arjun Nair,arjun.nair176@gmail.com,+91 9544105269,Visakhapatnam,Mercedes-Benz,Mercedes GLC,2025,1,Electric,Manual,16153,80,101,36,6,25,Irregular,Brake,Medium,Service Soon
+U0177,Sneha Kumar,sneha.kumar177@gmail.com,+91 9920955979,Ahmedabad,Mercedes-Benz,Mercedes S-Class,2020,6,Hybrid,Automatic,96108,69,100,32,66,18,Regular,Battery,High,Immediate Service
+U0178,Vikram Nair,vikram.nair178@gmail.com,+91 9939260166,Chennai,Mercedes-Benz,Mercedes C-Class,2021,5,Petrol,Automatic,141274,74,76,33,65,20,Irregular,Engine,Medium,Service Soon
+U0179,Meera Mehta,meera.mehta179@gmail.com,+91 9531208219,Chennai,BMW,BMW X5,2024,2,Petrol,Manual,16984,76,108,36,35,24,Irregular,Engine,High,Immediate Service
+U0180,Karthik Joshi,karthik.joshi180@gmail.com,+91 9959363027,Ahmedabad,BMW,BMW 3 Series,2022,4,Electric,Automatic,37361,68,75,36,14,17,Regular,Tire,High,Immediate Service
+U0181,Rohan Singh,rohan.singh181@gmail.com,+91 9205775806,Bengaluru,Mercedes-Benz,Mercedes S-Class,2020,6,Diesel,Manual,123424,93,89,30,72,23,Regular,Tire,High,Immediate Service
+U0182,Arjun Singh,arjun.singh182@gmail.com,+91 9856425981,Delhi,Mercedes-Benz,Mercedes C-Class,2025,1,Electric,Manual,63349,73,105,29,53,18,Irregular,,High,Immediate Service
+U0183,Aditya Gupta,aditya.gupta183@gmail.com,+91 9290058776,Hyderabad,BMW,BMW 3 Series,2023,3,Petrol,Manual,42381,79,109,32,37,14,Irregular,,High,Immediate Service
+U0184,Rahul Naidu,rahul.naidu184@gmail.com,+91 9676320526,Pune,Mercedes-Benz,Mercedes S-Class,2024,2,Petrol,Automatic,36456,93,82,28,59,12,Irregular,Brake,Medium,Service Soon
+U0185,Pooja Iyer,pooja.iyer185@gmail.com,+91 9247572663,Delhi,Mercedes-Benz,Mercedes GLC,2025,1,Diesel,Automatic,23650,71,104,29,31,18,Regular,,High,Immediate Service
+U0186,Rohan Kumar,rohan.kumar186@gmail.com,+91 9894887898,Bengaluru,BMW,BMW 3 Series,2024,2,Diesel,Automatic,142188,82,75,35,31,13,Regular,Engine,Low,No Action
+U0187,Aisha Iyer,aisha.iyer187@gmail.com,+91 9447851335,Hyderabad,BMW,BMW X3,2019,7,Hybrid,Manual,90799,74,88,31,15,21,Regular,Brake,Medium,Service Soon
+U0188,Nikhil Iyer,nikhil.iyer188@gmail.com,+91 9275196071,Visakhapatnam,Mercedes-Benz,Mercedes S-Class,2025,1,Diesel,Manual,145914,86,75,28,7,11,Regular,Tire,Low,No Action
+U0189,Nikhil Das,nikhil.das189@gmail.com,+91 9162222377,Bengaluru,Mercedes-Benz,Mercedes GLC,2025,1,Electric,Automatic,33964,90,77,31,37,14,Regular,,Low,No Action
+U0190,Rohan Reddy,rohan.reddy190@gmail.com,+91 9280125571,Chennai,BMW,BMW X5,2019,7,Electric,Manual,97517,71,79,29,57,21,Irregular,Brake,Medium,Service Soon
+U0191,Vivaan Joshi,vivaan.joshi191@gmail.com,+91 9642717694,Ahmedabad,Mercedes-Benz,Mercedes S-Class,2020,6,Hybrid,Manual,32482,65,108,31,34,17,Regular,Battery,High,Immediate Service
+U0192,Pooja Kumar,pooja.kumar192@gmail.com,+91 9135870795,Delhi,Mercedes-Benz,Mercedes C-Class,2018,8,Hybrid,Automatic,71924,97,97,35,68,18,Regular,Tire,Medium,Service Soon
+U0193,Vikram Verma,vikram.verma193@gmail.com,+91 9248617475,Kolkata,Mercedes-Benz,Mercedes S-Class,2025,1,Electric,Manual,22083,67,82,34,43,11,Regular,,High,Immediate Service
+U0194,Ananya Nair,ananya.nair194@gmail.com,+91 9944662300,Pune,Mercedes-Benz,Mercedes C-Class,2022,4,Electric,Automatic,52297,83,84,30,24,20,Irregular,Battery,Low,No Action
+U0195,Sai Naidu,sai.naidu195@gmail.com,+91 9596504197,Pune,BMW,BMW X3,2021,5,Electric,Automatic,17869,92,84,34,19,19,Irregular,,Low,No Action
+U0196,Aisha Naidu,aisha.naidu196@gmail.com,+91 9599218454,Mumbai,Mercedes-Benz,Mercedes GLC,2024,2,Diesel,Automatic,94328,86,84,34,11,16,Regular,Battery,Low,No Action
+U0197,Sai Nair,sai.nair197@gmail.com,+91 9744566611,Mumbai,Mercedes-Benz,Mercedes S-Class,2025,1,Diesel,Manual,46494,65,93,31,39,22,Irregular,Engine,High,Immediate Service
+U0198,Vivaan Kumar,vivaan.kumar198@gmail.com,+91 9190787128,Chennai,Mercedes-Benz,Mercedes C-Class,2018,8,Electric,Manual,86586,81,110,30,70,17,Regular,Engine,High,Immediate Service
+U0199,Rohan Patel,rohan.patel199@gmail.com,+91 9453145201,Jaipur,Mercedes-Benz,Mercedes GLC,2023,3,Diesel,Manual,34648,89,91,35,88,17,Irregular,Tire,High,Immediate Service
+U0200,Neha Naidu,neha.naidu200@gmail.com,+91 9406631652,Hyderabad,BMW,BMW X5,2023,3,Electric,Manual,116555,88,102,36,39,13,Irregular,Brake,Medium,Service Soon
+U0201,Diya Das,diya.das201@gmail.com,+91 9156260247,Ahmedabad,BMW,BMW X3,2024,2,Diesel,Manual,20763,76,80,34,66,15,Irregular,,Medium,Service Soon
+U0202,Vivaan Naidu,vivaan.naidu202@gmail.com,+91 9592890387,Jaipur,Mercedes-Benz,Mercedes S-Class,2020,6,Petrol,Automatic,78097,86,92,34,48,23,Regular,,Medium,Service Soon
+U0203,Karthik Sharma,karthik.sharma203@gmail.com,+91 9607142170,Mumbai,Mercedes-Benz,Mercedes S-Class,2020,6,Diesel,Automatic,144587,73,92,34,22,8,Irregular,,Medium,Service Soon
+U0204,Diya Rao,diya.rao204@gmail.com,+91 9609696874,Kolkata,BMW,BMW X5,2020,6,Electric,Manual,35003,68,104,36,80,13,Regular,Battery,High,Immediate Service
+U0205,Meera Rao,meera.rao205@gmail.com,+91 9526735066,Chennai,Mercedes-Benz,Mercedes C-Class,2025,1,Diesel,Automatic,123660,85,80,31,62,12,Regular,Tire,Medium,Service Soon
+U0206,Rohan Verma,rohan.verma206@gmail.com,+91 9881501797,Visakhapatnam,Mercedes-Benz,Mercedes C-Class,2018,8,Electric,Manual,25263,83,81,35,77,8,Regular,Battery,High,Immediate Service
+U0207,Rahul Iyer,rahul.iyer207@gmail.com,+91 9529506036,Hyderabad,Mercedes-Benz,Mercedes C-Class,2025,1,Diesel,Manual,126219,91,84,32,86,24,Irregular,Tire,High,Immediate Service
+U0208,Pooja Gupta,pooja.gupta208@gmail.com,+91 9384414903,Hyderabad,BMW,BMW X3,2023,3,Hybrid,Automatic,154331,69,89,30,10,12,Regular,Engine,High,Immediate Service
+U0209,Kavya Chowdhury,kavya.chowdhury209@gmail.com,+91 9986804027,Jaipur,BMW,BMW X3,2020,6,Petrol,Manual,20262,78,104,29,60,20,Regular,Brake,High,Immediate Service
+U0210,Rahul Mehta,rahul.mehta210@gmail.com,+91 9825194315,Jaipur,Mercedes-Benz,Mercedes GLC,2019,7,Diesel,Manual,8422,79,94,29,12,19,Regular,,Medium,Service Soon
+U0211,Ananya Naidu,ananya.naidu211@gmail.com,+91 9741932688,Mumbai,Mercedes-Benz,Mercedes GLC,2021,5,Hybrid,Manual,75196,87,99,32,50,15,Irregular,Tire,Medium,Service Soon
+U0212,Aisha Nair,aisha.nair212@gmail.com,+91 9891572606,Chennai,BMW,BMW X5,2018,8,Diesel,Automatic,135107,82,75,30,90,8,Regular,Battery,High,Immediate Service
+U0213,Rohan Gupta,rohan.gupta213@gmail.com,+91 9657790526,Visakhapatnam,BMW,BMW X3,2020,6,Electric,Manual,85702,77,81,31,47,15,Irregular,Engine,Medium,Service Soon
+U0214,Diya Chowdhury,diya.chowdhury214@gmail.com,+91 9848648969,Mumbai,Mercedes-Benz,Mercedes S-Class,2022,4,Petrol,Manual,21751,86,98,28,80,20,Regular,Brake,High,Immediate Service
+U0215,Diya Das,diya.das215@gmail.com,+91 9359363531,Delhi,BMW,BMW 3 Series,2018,8,Petrol,Manual,115397,100,81,31,63,20,Irregular,Brake,Medium,Service Soon
+U0216,Aisha Verma,aisha.verma216@gmail.com,+91 9655700589,Visakhapatnam,BMW,BMW X5,2021,5,Diesel,Automatic,98376,78,90,34,24,15,Irregular,Brake,Medium,Service Soon
+U0217,Priya Iyer,priya.iyer217@gmail.com,+91 9242178111,Pune,Mercedes-Benz,Mercedes C-Class,2021,5,Hybrid,Manual,11664,95,99,31,65,18,Irregular,Tire,Medium,Service Soon
+U0218,Sai Gupta,sai.gupta218@gmail.com,+91 9920241154,Mumbai,BMW,BMW 3 Series,2019,7,Diesel,Automatic,16101,84,105,32,84,21,Regular,Tire,High,Immediate Service
+U0219,Karthik Rao,karthik.rao219@gmail.com,+91 9987600155,Ahmedabad,BMW,BMW 3 Series,2024,2,Petrol,Automatic,165234,95,87,32,49,9,Irregular,Engine,Medium,Service Soon
+U0220,Aditya Rao,aditya.rao220@gmail.com,+91 9349228232,Delhi,Mercedes-Benz,Mercedes GLC,2021,5,Electric,Manual,118091,91,98,35,8,15,Regular,Tire,Medium,Service Soon
+U0221,Aisha Nair,aisha.nair221@gmail.com,+91 9276503474,Pune,BMW,BMW X3,2022,4,Diesel,Automatic,135741,81,90,31,24,21,Irregular,,Low,No Action
+U0222,Rohan Sharma,rohan.sharma222@gmail.com,+91 9688052630,Ahmedabad,BMW,BMW 3 Series,2023,3,Diesel,Automatic,159517,85,81,33,72,18,Irregular,Brake,High,Immediate Service
+U0223,Rohan Joshi,rohan.joshi223@gmail.com,+91 9501525745,Visakhapatnam,BMW,BMW X3,2019,7,Hybrid,Automatic,53083,92,99,35,84,13,Regular,Tire,High,Immediate Service
+U0224,Ananya Das,ananya.das224@gmail.com,+91 9873907999,Delhi,Mercedes-Benz,Mercedes C-Class,2021,5,Diesel,Automatic,112194,100,84,33,86,19,Irregular,Battery,High,Immediate Service
+U0225,Pooja Mehta,pooja.mehta225@gmail.com,+91 9846831212,Mumbai,BMW,BMW 3 Series,2019,7,Diesel,Manual,34319,86,82,29,20,17,Irregular,,Low,No Action
+U0226,Rohan Singh,rohan.singh226@gmail.com,+91 9564739935,Mumbai,BMW,BMW X5,2023,3,Petrol,Manual,106876,82,105,28,64,19,Regular,Battery,High,Immediate Service
+U0227,Ishita Patel,ishita.patel227@gmail.com,+91 9554943027,Delhi,Mercedes-Benz,Mercedes S-Class,2021,5,Electric,Automatic,22099,90,89,36,11,10,Regular,,Low,No Action
+U0228,Ananya Mehta,ananya.mehta228@gmail.com,+91 9171206022,Pune,BMW,BMW 3 Series,2022,4,Electric,Automatic,124456,98,87,28,45,15,Regular,,Medium,Service Soon
+U0229,Ananya Kumar,ananya.kumar229@gmail.com,+91 9157314437,Mumbai,BMW,BMW X3,2021,5,Electric,Manual,27393,68,98,32,68,25,Regular,Tire,High,Immediate Service
+U0230,Aarav Das,aarav.das230@gmail.com,+91 9314580035,Hyderabad,Mercedes-Benz,Mercedes GLC,2022,4,Hybrid,Manual,109926,93,79,33,50,9,Regular,Tire,Medium,Service Soon
+U0231,Aditya Gupta,aditya.gupta231@gmail.com,+91 9103838008,Ahmedabad,BMW,BMW 3 Series,2020,6,Hybrid,Manual,77429,88,96,31,9,21,Irregular,,Medium,Service Soon
+U0232,Aisha Mehta,aisha.mehta232@gmail.com,+91 9865195121,Mumbai,Mercedes-Benz,Mercedes C-Class,2019,7,Hybrid,Manual,120108,86,110,30,34,10,Regular,Engine,High,Immediate Service
+U0233,Kavya Rao,kavya.rao233@gmail.com,+91 9671217921,Jaipur,Mercedes-Benz,Mercedes S-Class,2018,8,Diesel,Automatic,50333,72,88,36,12,18,Regular,,Medium,Service Soon
+U0234,Diya Verma,diya.verma234@gmail.com,+91 9177492872,Jaipur,Mercedes-Benz,Mercedes GLC,2024,2,Electric,Automatic,23382,97,105,36,31,10,Regular,Battery,High,Immediate Service
+U0235,Sai Joshi,sai.joshi235@gmail.com,+91 9590293101,Jaipur,Mercedes-Benz,Mercedes C-Class,2019,7,Petrol,Manual,166643,83,101,35,7,9,Irregular,Engine,Medium,Service Soon
+U0236,Aarav Sharma,aarav.sharma236@gmail.com,+91 9689901809,Visakhapatnam,BMW,BMW X5,2020,6,Diesel,Automatic,69768,67,93,30,39,16,Irregular,Battery,High,Immediate Service
+U0237,Aditya Verma,aditya.verma237@gmail.com,+91 9513671999,Hyderabad,Mercedes-Benz,Mercedes S-Class,2021,5,Petrol,Manual,34150,61,92,36,53,8,Irregular,Engine,High,Immediate Service
+U0238,Meera Kumar,meera.kumar238@gmail.com,+91 9819896525,Visakhapatnam,BMW,BMW 3 Series,2022,4,Diesel,Manual,153513,84,99,28,65,16,Regular,Engine,Medium,Service Soon
+U0239,Rohan Joshi,rohan.joshi239@gmail.com,+91 9282059614,Ahmedabad,Mercedes-Benz,Mercedes GLC,2024,2,Electric,Manual,130833,86,82,29,38,9,Irregular,Tire,Low,No Action
+U0240,Sneha Rao,sneha.rao240@gmail.com,+91 9349856105,Visakhapatnam,BMW,BMW X5,2025,1,Hybrid,Manual,92370,98,106,28,66,25,Regular,Tire,High,Immediate Service
+U0241,Aarav Singh,aarav.singh241@gmail.com,+91 9399322061,Pune,BMW,BMW X5,2018,8,Electric,Manual,76079,63,81,30,71,17,Regular,Tire,High,Immediate Service
+U0242,Diya Iyer,diya.iyer242@gmail.com,+91 9782563833,Chennai,BMW,BMW 3 Series,2019,7,Hybrid,Automatic,66287,97,83,33,54,11,Irregular,Brake,Medium,Service Soon
+U0243,Vikram Iyer,vikram.iyer243@gmail.com,+91 9114485710,Chennai,Mercedes-Benz,Mercedes GLC,2022,4,Diesel,Automatic,155877,93,90,36,80,21,Regular,Brake,High,Immediate Service
+U0244,Ishita Naidu,ishita.naidu244@gmail.com,+91 9701079282,Mumbai,BMW,BMW 3 Series,2018,8,Hybrid,Automatic,32652,83,90,36,14,11,Regular,,Low,No Action
+U0245,Diya Naidu,diya.naidu245@gmail.com,+91 9209122038,Mumbai,Mercedes-Benz,Mercedes GLC,2025,1,Petrol,Manual,85828,80,76,31,71,19,Irregular,Tire,High,Immediate Service
+U0246,Sai Patel,sai.patel246@gmail.com,+91 9874950729,Visakhapatnam,Mercedes-Benz,Mercedes C-Class,2025,1,Hybrid,Automatic,160523,98,89,31,9,23,Regular,Brake,Low,No Action
+U0247,Ananya Gupta,ananya.gupta247@gmail.com,+91 9118376182,Chennai,Mercedes-Benz,Mercedes C-Class,2024,2,Petrol,Manual,136873,92,105,33,16,18,Regular,,High,Immediate Service
+U0248,Aditya Patel,aditya.patel248@gmail.com,+91 9938116843,Chennai,BMW,BMW X3,2021,5,Hybrid,Automatic,107062,76,84,36,45,13,Irregular,Battery,Medium,Service Soon
+U0249,Rohan Gupta,rohan.gupta249@gmail.com,+91 9540238807,Visakhapatnam,Mercedes-Benz,Mercedes S-Class,2018,8,Electric,Manual,90118,64,92,29,78,11,Regular,,High,Immediate Service
+U0250,Ananya Gupta,ananya.gupta250@gmail.com,+91 9940440808,Delhi,BMW,BMW X5,2025,1,Petrol,Manual,171213,93,77,29,50,12,Irregular,,Medium,Service Soon

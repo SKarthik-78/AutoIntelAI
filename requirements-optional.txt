@@ -1,0 +1,6 @@
+# Optional extras - the app works without them (it falls back automatically).
+pyttsx3>=2.90            # spoken replies (offline text-to-speech)
+SpeechRecognition>=3.10  # microphone speech-to-text (also needs PyAudio on a PC with a microphone)
+faiss-cpu>=1.8           # faster vector search for the RAG knowledge base
+chromadb>=0.5            # optional persistent vector store (RAG_STORE=chroma)
+sentence-transformers>=3 # neural embeddings (RAG_EMBEDDER=sbert)

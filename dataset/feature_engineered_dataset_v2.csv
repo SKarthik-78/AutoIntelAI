@@ -1,0 +1,11 @@
+Vehicle Model,Company,Vehicle Age (Years),Mileage (km),Battery Health (%),Engine Temperature (°C),Tire Pressure (PSI),Brake Wear (%),Fuel Efficiency (km/L),Service History,Predicted Issue,Risk Level,Recommended Action,Vehicle Usage,Battery Status,Temperature Status
+BMW X5,BMW,5,82000,76,96,31,70,12.5,Regular,Battery degradation,High,Replace battery,High,Weak,High
+BMW 5 Series,BMW,4,65000,85,90,32,45,14.8,Regular,Oil quality decline,Low,Schedule oil change,Normal,Healthy,Normal
+BMW i4,BMW,2,28000,94,78,34,20,EV,Excellent,Brake wear,Medium,Inspect brakes,Normal,Healthy,Normal
+BMW X3,BMW,6,95000,72,101,30,82,11.8,Irregular,Engine overheating,High,Immediate service,High,Weak,High
+BMW iX,BMW,1,18000,98,72,35,10,EV,Excellent,No issue,Low,Continue monitoring,Normal,Healthy,Normal
+Mercedes C-Class,Mercedes-Benz,5,84000,74,98,31,68,13.2,Regular,Engine overheating,High,Immediate inspection,High,Weak,High
+Mercedes E-Class,Mercedes-Benz,3,52000,88,89,33,40,15.5,Regular,Transmission wear,Medium,Schedule maintenance,Normal,Healthy,Normal
+Mercedes S-Class,Mercedes-Benz,6,98000,70,102,30,85,11.5,Irregular,Transmission failure risk,High,Replace transmission components,High,Weak,High
+Mercedes EQE,Mercedes-Benz,2,25000,96,75,34,18,EV,Excellent,Tire pressure anomaly,Medium,Inspect tires,Normal,Healthy,Normal
+Mercedes GLC,Mercedes-Benz,4,60000,86,91,32,42,14.2,Regular,Brake wear,Medium,Replace brake pads,Normal,Healthy,Normal

@@ -1,0 +1,62 @@
+[
+  {
+    "id": 0,
+    "source": "battery",
+    "text": "# Battery health\nA healthy 12 V car battery reads 12.6 V or more with the engine off and 13.7-14.7 V with the engine running. AutoIntel AI marks battery health below 70 % as Watch and below 40 % as Critical.\nSlow cranking, dim headlights, a clicking sound when starting, and a dashboard battery warning are signs of a weak battery. Short trips, extreme heat and old age (more than 4 years) shorten battery life.\nClean white or blue corrosion from the terminals with a baking-soda and water paste, check that clamps are tight, and have the alternator output tested if the battery keeps going flat. Replace a battery that fails a load test."
+  },
+  {
+    "id": 1,
+    "source": "brakes",
+    "text": "# Brake wear and brake service\nAutoIntel AI marks brake wear above 50 % as Watch and above 80 % as Critical, and recommends a brake inspection.\nSquealing means the wear indicator is touching the disc, grinding means the pads are finished and the disc is being damaged, and a soft or sinking pedal suggests air or a leak in the brake fluid. A vibrating pedal usually means warped discs.\nReplace brake pads when the friction material is about 3 mm thick. Change brake fluid every 2 years because it absorbs moisture. Do not delay service when brake wear is Critical."
+  },
+  {
+    "id": 2,
+    "source": "engine oil",
+    "text": "# Engine oil and filters\nChange synthetic engine oil and the oil filter every 10,000 km or 12 months, whichever comes first; conventional oil every 5,000 km. Use the viscosity grade in the owner's manual, such as 0W-20 or 5W-30.\nCheck the oil level monthly on level ground with the engine off. Dark, gritty oil, a burning smell, an oil pressure warning light or low level mean the oil needs attention immediately."
+  },
+  {
+    "id": 3,
+    "source": "engine temperature",
+    "text": "# Engine temperature and overheating\nNormal operating temperature is roughly 85-100 C. AutoIntel AI marks engine temperature above 100 C as Watch and above 110 C as Critical.\nOverheating is caused by low coolant or leaks, a stuck thermostat, a failing water pump, a blocked radiator or a broken cooling fan. Warning signs are a rising temperature gauge, steam from the bonnet, a sweet coolant smell and reduced power.\nIf the engine overheats, pull over safely, switch the engine off and let it cool for at least 30 minutes. Never open the radiator or reservoir cap while hot. Top up coolant only when cold and book a cooling-system inspection."
+  },
+  {
+    "id": 4,
+    "source": "fuel efficiency",
+    "text": "# Fuel efficiency\nA sudden drop in km per litre can come from low tyre pressure, a dirty air filter, worn spark plugs, a faulty oxygen sensor, dragging brakes or aggressive driving.\nTo improve fuel economy keep tyres inflated, service the air filter, remove unnecessary weight, avoid long idling and drive smoothly. A steady fall in fuel efficiency over several fill-ups is a reason to book a service."
+  },
+  {
+    "id": 5,
+    "source": "risk levels",
+    "text": "# How AutoIntel AI risk levels work\nAutoIntel AI reads battery health, engine temperature, tyre pressure, brake wear and fuel efficiency, together with vehicle age and mileage, and predicts an issue and a risk level of Low, Medium or High.\nHigh risk means a component is Critical and the vehicle should be serviced soon. Medium risk means one or more readings are on Watch and should be checked at the next service. Low risk means no action beyond routine maintenance.\nAdministrators can send a risk alert by e-mail from the Alerts page. The alert lists the real readings of that vehicle and the recommended action."
+  },
+  {
+    "id": 6,
+    "source": "service schedule",
+    "text": "# Service schedule\nMinor service every 10,000 km or 12 months: engine oil and filter, fluid top-up, tyre rotation and brake inspection.\nMajor service every 40,000 km: air filter, cabin filter, spark plugs, transmission fluid check, coolant check and battery load test.\nBook a service from the Service Booking page of the AutoIntel AI dashboard. A customer can see the booking status and the final bill after the vehicle is marked Serviced."
+  },
+  {
+    "id": 7,
+    "source": "transmission",
+    "text": "# Transmission and clutch\nDelayed gear engagement, harsh or slipping shifts, a burnt smell, or dark brown transmission fluid mean the transmission needs inspection. Check the fluid level and condition at every major service.\nA clutch that slips under load, a high biting point or a stiff pedal means the clutch is wearing. Avoid resting your foot on the clutch pedal and avoid towing heavy loads until the vehicle has been checked."
+  },
+  {
+    "id": 8,
+    "source": "tyres",
+    "text": "# Tyre pressure and tread\nMost passenger cars need 30-35 PSI cold; the exact value is on the placard in the driver's door frame. AutoIntel AI flags pressure outside 28-36 PSI as Watch.\nCheck pressure monthly with cold tyres. Under-inflation wastes fuel, overheats the tyre and wears the edges. Over-inflation reduces grip and wears the centre of the tread.\nReplace tyres when tread depth reaches 1.6 mm or the wear bars are level with the tread. Uneven wear points to wheel alignment or suspension problems. Rotate tyres every 8,000-10,000 km."
+  },
+  {
+    "id": 9,
+    "source": "BMW_Manual.pdf",
+    "text": "BMW Vehicle Maintenance Manual\nBattery: Inspect battery health every 12 months and replace when health falls below 70%.\nEngine: Monitor engine temperature and schedule service if overheating warnings appear.\nBrakes: Inspect brake pads and brake fluid regularly.\nConnected Diagnostics: BMW ConnectedDrive can report predictive maintenance alerts."
+  },
+  {
+    "id": 10,
+    "source": "Mercedes_Manual.pdf",
+    "text": "Mercedes-Benz Service Manual\nBattery: Check charging cycles and battery condition during scheduled maintenance.\nTransmission: Monitor gear shifting performance and transmission oil condition.\nCooling System: Inspect coolant levels and engine temperature warnings.\nMercedes me Connect can provide vehicle health and maintenance information."
+  },
+  {
+    "id": 11,
+    "source": "Service_Guide.pdf",
+    "text": "AutoIntel AI Service Guide\nPredictive Maintenance Workflow:\n1. Collect vehicle sensor data.\n2. Predict failures using machine learning.\n3. Generate maintenance recommendations.\n4. Use an LLM chatbot to answer maintenance questions.\n5. Schedule preventive service actions."
+  }
+]

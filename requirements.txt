@@ -1,0 +1,21 @@
+# AutoIntel AI - runtime dependencies (web + API). Lean list; the old pip-freeze file is backend/requirements.txt.
+# Optional features: requirements-optional.txt   Tests/lint: requirements-dev.txt   Desktop app: requirements-desktop.txt
+fastapi>=0.110
+uvicorn[standard]>=0.29
+websockets>=12
+python-multipart>=0.0.9
+pydantic>=2.6
+sqlalchemy>=2.0
+bcrypt>=4.1
+python-dotenv>=1.0
+requests>=2.31
+pandas>=2.1
+numpy>=1.26
+scikit-learn>=1.4
+joblib>=1.3
+openpyxl>=3.1
+plotly>=5.20
+streamlit>=1.40
+fpdf2>=2.7
+pypdf>=4.0
+qrcode[pil]>=7.4
