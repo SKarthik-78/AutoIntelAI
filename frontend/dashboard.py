@@ -2757,6 +2757,52 @@ SERVICE_TYPES = [
 BOOKING_SLOTS = ["09:00 AM", "10:00 AM", "11:00 AM", "12:00 PM", "02:00 PM", "03:00 PM", "04:00 PM", "05:00 PM"]
 
 
+@st.cache_data(show_spinner=False, ttl=30)
+def _service_centers_cached(_v: int = 0) -> List[Dict[str, Any]]:
+    """Centres a customer can choose. API first, the in-process module when the API is down."""
+    try:
+        res = requests.get(f"{API_URL}/service-centers", timeout=3)
+        if res.status_code == 200:
+            return res.json()
+    except requests.RequestException:
+        pass
+    try:
+        from backend.service_centers import list_centers
+        return list_centers()
+    except Exception:
+        return []
+
+
+def _service_centers_now() -> List[Dict[str, Any]]:
+    """Cached list, but an EMPTY answer is never kept (it usually means the API was still starting)."""
+    rows = _service_centers_cached(st.session_state.get("_centers_v", 0))
+    if not rows:
+        _service_centers_cached.clear()
+    return rows
+
+
+def _centers_for(city: Any, company: Any) -> List[Dict[str, Any]]:
+    """All active centres that service this brand, the customer's own city first."""
+    want = str(company or "").strip().lower()
+    rows = [c for c in _service_centers_now()
+            if not c.get("brands") or not want or want in str(c.get("brands")).lower()]
+    home = str(city or "").strip().lower()
+    return sorted(rows, key=lambda c: (str(c.get("city", "")).lower() != home, str(c.get("city", "")), str(c.get("name", ""))))
+
+
+def _center_cell(b: Dict[str, Any]) -> str:
+    """HTML for the 'Service centre' column of the bookings table: name, place and a map link."""
+    e = html.escape
+    name = str(b.get("center_name") or b.get("dealer_name") or "")
+    if not name:
+        return "-"
+    place = ", ".join(x for x in (str(b.get("center_address") or ""),) if x)
+    link = (f' &middot; <a href="{e(str(b.get("center_map_url")))}" target="_blank" rel="noopener">map</a>'
+            if b.get("center_map_url") else "")
+    sub = f"<br><small>{e(place)}{link}</small>" if place else ""
+    return f"{e(name)}{sub}"
+
+
 def _vehicle_name(company: Any, model: Any) -> str:
     """'BMW' + 'BMW X5' -> 'BMW X5' (the model often already starts with the make)."""
     import re
@@ -2872,7 +2918,8 @@ def create_booking(payload: Dict[str, Any]) -> Any:
         from backend.booking import book_service
         result = book_service(
             payload["customer_name"], payload["phone"], payload["vehicle_model"], payload.get("company", ""),
-            payload["booking_date"], payload["booking_time"], payload["service_type"], "Authorized Service Center",
+            payload["booking_date"], payload["booking_time"], payload["service_type"],
+            payload.get("dealer_name") or "Authorized Service Center", payload.get("center_id"),
         )
         return True, "", result
     except Exception as exc:
@@ -2989,6 +3036,31 @@ def _booking_form(customers: List[Dict[str, Any]]) -> None:
     if raw_phone and _phone_digits(phone)[-10:] != _phone_digits(raw_phone)[-10:] and not is_admin():
         st.caption("Note: this number differs from the one on your vehicle record, so the booking may not appear under 'My bookings'.")
 
+    # ---- where to service the vehicle ----
+    centers = _centers_for(rec.get("city"), rec.get("company"))
+    center = None
+    st.markdown("##### 📍 Service centre")
+    if not centers:
+        st.warning("No service centres are set up yet. An administrator can add them under Bookings → Service centres.")
+    else:
+        home_city = str(rec.get("city") or "").strip()
+        st.caption(f"{len(centers)} service centres in {len({c.get('city') for c in centers})} cities"
+                   + (f" - centres in {home_city} are listed first." if home_city else "."))
+        cities = list(dict.fromkeys(str(c.get("city", "")) for c in centers))
+        city_pick = st.selectbox("Filter the list by city (the map always shows every centre)", ["All cities"] + cities,
+                                 key=f"book_city_{rid}")
+        pool = centers if city_pick == "All cities" else [c for c in centers if str(c.get("city", "")) == city_pick]
+        labels = {f"{c['name']} · {c.get('area') or c.get('city')}, {c.get('city')}": c for c in pool}
+        pick = st.selectbox("Choose the centre where the vehicle will be serviced", list(labels.keys()), key=f"book_center_{rid}")
+        center = labels[pick]
+        info = f"**{center['name']}**  \n📍 {center.get('address') or center.get('city')}"
+        if center.get("phone"):
+            info += f"  \n📞 {center['phone']}"
+        st.info(info)
+        _centres_map(centers, center.get("id"))
+        if center.get("map_url"):
+            st.link_button("Open this centre in OpenStreetMap", center["map_url"], icon=":material/map:")
+
     if st.button("Confirm booking", key="confirm_booking_btn", type="primary", icon=":material/event_available:", width="stretch"):
         if not chosen:
             st.error("Please choose at least one service.")
@@ -2996,6 +3068,8 @@ def _booking_form(customers: List[Dict[str, Any]]) -> None:
             st.error("Please choose a date that still has free time slots.")
         elif len(_phone_digits(phone)) < 7:
             st.error("Please enter a valid contact phone number.")
+        elif center is None:
+            st.error("Please choose a service centre.")
         else:
             day_text = day.isoformat()
             clash = [
@@ -3016,11 +3090,14 @@ def _booking_form(customers: List[Dict[str, Any]]) -> None:
                     "booking_date": day_text,
                     "booking_time": slot,
                     "service_type": service,
+                    "center_id": center.get("id"),
+                    "dealer_name": center.get("label"),
                 })
                 if ok:
                     st.session_state["_booking_flash"] = (
                         f"Booked: **{', '.join(chosen)}** for {_vehicle_name(rec.get('company'), rec.get('vehicle_model'))} on "
-                        f"{day.strftime('%A, %d %B %Y')} at {slot} (booking #{saved.get('id', '?')})."
+                        f"{day.strftime('%A, %d %B %Y')} at {slot} at **{center.get('name')}**, {center.get('city')} "
+                        f"(booking #{saved.get('id', '?')})."
                     )
                     st.rerun()
                 else:
@@ -3108,12 +3185,16 @@ def _booking_list(customers: List[Dict[str, Any]]) -> None:
         return (not _is_serviced(b)) and d is not None and d < today
 
     if admin:
-        f1, f2 = st.columns([3, 1])
+        f1, f1b, f2 = st.columns([3, 2, 1])
         query = f1.text_input("Filter by customer, vehicle or service", key="booking_search").strip().lower()
+        centre_names = sorted({str(b.get("center_name") or b.get("dealer_name") or "") for b in rows} - {""})
+        centre_filter = f1b.selectbox("Service centre", ["All centres"] + centre_names, key="booking_center_filter")
         only_pending = f2.checkbox("Pending only", key="booking_pending_only")
+        if centre_filter != "All centres":
+            rows = [b for b in rows if str(b.get("center_name") or b.get("dealer_name") or "") == centre_filter]
         if query:
             rows = [b for b in rows if query in " ".join(
-                str(b.get(k, "")) for k in ("customer_name", "vehicle_model", "company", "service_type")).lower()]
+                str(b.get(k, "")) for k in ("customer_name", "vehicle_model", "company", "service_type", "center_name", "center_city")).lower()]
         if only_pending:
             rows = [b for b in rows if not _is_serviced(b)]
 
@@ -3144,7 +3225,7 @@ def _booking_list(customers: List[Dict[str, Any]]) -> None:
                 f"""
             <div class="b-next"><div class="b-ico">📅</div><div>
                 <div class="b-big">Next appointment: {e(d.strftime('%A, %d %B %Y'))} at {e(str(nxt.get('booking_time', '')))}</div>
-                <div class="b-small">{e(str(nxt.get('service_type', '')))} · {e(_vehicle_name(nxt.get('company'), nxt.get('vehicle_model')))} · {e(str(nxt.get('dealer_name', '')))}</div>
+                <div class="b-small">{e(str(nxt.get('service_type', '')))} · {e(_vehicle_name(nxt.get('company'), nxt.get('vehicle_model')))} · {e(str(nxt.get('center_name') or nxt.get('dealer_name') or ''))}{(' · ' + e(str(nxt.get('center_city')))) if nxt.get('center_city') else ''}</div>
             </div></div>
             """
             ),
@@ -3177,11 +3258,11 @@ def _booking_list(customers: List[Dict[str, Any]]) -> None:
         body.append(
             f"<tr><td>#{b.get('id', '')}</td><td>{when}</td>{who}"
             f"<td>{e(_vehicle_name(b.get('company'), b.get('vehicle_model')))}</td>"
-            f"<td>{e(str(b.get('service_type', '')))}</td><td>{e(str(b.get('dealer_name', '')))}</td>"
+            f"<td>{e(str(b.get('service_type', '')))}</td><td>{_center_cell(b)}</td>"
             f"<td>{pill}<br><small>{note}</small></td><td><b>{amount}</b></td></tr>"
         )
     head = "<tr><th>ID</th><th>Date &amp; time</th>" + ("<th>Customer</th>" if admin else "") + \
-           "<th>Vehicle</th><th>Service</th><th>Dealer</th><th>Status</th><th>Bill</th></tr>"
+           "<th>Vehicle</th><th>Service</th><th>Service centre</th><th>Status</th><th>Bill</th></tr>"
     st.markdown(f'<div class="b-wrap"><table class="b-table">{head}{"".join(body)}</table></div>', unsafe_allow_html=True)
     if len(rows) > len(shown):
         st.caption(f"Showing the first {len(shown)} of {len(rows)} bookings - use the filter to narrow the list.")
@@ -3264,16 +3345,109 @@ def _booking_list(customers: List[Dict[str, Any]]) -> None:
                     _bill_form(b, editing=has_bill(b))
 
 
+def _centres_map(centers: List[Dict[str, Any]], selected_id: Any = None) -> None:
+    """One map with every service centre as a point; the chosen one is large and red."""
+    rows = []
+    for c in centers:
+        try:
+            lat, lon = float(c.get("latitude")), float(c.get("longitude"))
+        except (TypeError, ValueError):
+            continue
+        chosen = selected_id is not None and c.get("id") == selected_id
+        rows.append({"lat": lat, "lon": lon,
+                     "color": "#e5231b" if chosen else "#1f6feb",
+                     "size": 14000 if chosen else 6000})
+    if rows:
+        st.map(pd.DataFrame(rows), latitude="lat", longitude="lon", color="color", size="size", zoom=4)
+        st.caption("Red = the centre you picked; blue = all other centres.")
+
+
+def _centers_admin() -> None:
+    """Admin: where are vehicles being booked, and add / switch off service centres."""
+    rows: List[Dict[str, Any]] = []
+    try:
+        res = requests.get(f"{API_URL}/service-centers/summary", headers=_api_headers(), timeout=4)
+        if res.status_code == 200:
+            rows = res.json()
+    except requests.RequestException:
+        pass
+    if not rows:
+        try:
+            from backend.service_centers import bookings_per_center
+            rows = bookings_per_center()
+        except Exception:
+            rows = []
+    st.markdown("#### \U0001f4cd Bookings per service centre")
+    _centres_map(_service_centers_now() or [])
+    if rows:
+        df = pd.DataFrame([{"Centre": r["name"], "City": r["city"], "Area": r.get("area", ""), "Bookings": r["bookings"],
+                            "Pending": r["pending"], "Active": "Yes" if r["active"] else "No"} for r in rows])
+        st.dataframe(df, hide_index=True, width="stretch")
+    else:
+        st.info("No service centres yet.")
+
+    def _save(payload: Dict[str, Any], cid: Any = None) -> bool:
+        try:
+            url = f"{API_URL}/service-centers" + (f"/{cid}" if cid else "")
+            res = (requests.put if cid else requests.post)(url, json=payload, headers=_api_headers(), timeout=6)
+            if res.status_code == 200:
+                _service_centers_cached.clear()
+                return True
+            st.error(f"The server answered HTTP {res.status_code}: {res.text[:160]}")
+        except requests.RequestException as exc:
+            st.error(f"Could not reach the API: {exc}")
+        return False
+
+    with st.expander("Add a service centre"):
+        a, b = st.columns(2)
+        name = a.text_input("Centre name", key="sc_name")
+        city = b.text_input("City", key="sc_city")
+        c, d = st.columns(2)
+        area = c.text_input("Area / locality", key="sc_area")
+        phone = d.text_input("Phone", key="sc_phone")
+        address = st.text_input("Address (optional)", key="sc_addr")
+        brands = st.text_input("Brands serviced (comma separated; empty = all)", key="sc_brands")
+        e1, e2 = st.columns(2)
+        lat = e1.number_input("Latitude (for the map link, optional)", value=0.0, format="%.5f", key="sc_lat")
+        lon = e2.number_input("Longitude (optional)", value=0.0, format="%.5f", key="sc_lon")
+        if st.button("Add centre", key="sc_add", type="primary"):
+            if not name.strip() or not city.strip():
+                st.error("Please enter the centre name and the city.")
+            else:
+                payload = {"name": name.strip(), "city": city.strip(), "area": area.strip(), "address": address.strip(),
+                           "phone": phone.strip(), "brands": brands.strip()}
+                if lat or lon:
+                    payload.update({"latitude": lat, "longitude": lon})
+                if _save(payload):
+                    st.success(f"Added {name.strip()} ({city.strip()}).")
+    if rows:
+        with st.expander("Switch a centre on or off"):
+            labels = {f"{r['name']} \u00b7 {r['city']}": r for r in rows}
+            pick = st.selectbox("Centre", list(labels.keys()), key="sc_pick")
+            cur = labels[pick]
+            active = st.checkbox("Customers can choose this centre", value=cur["active"], key=f"sc_active_{cur['center_id']}")
+            if st.button("Save", key="sc_save"):
+                if _save({"active": active}, cur["center_id"]):
+                    st.success("Saved.")
+                    st.rerun()
+
+
 def page_bookings(customers: List[Dict[str, Any]]) -> None:
     st.subheader(tr("nav_bookings"))
     flash = st.session_state.pop("_booking_flash", None)
     if flash:
-        st.success(flash, icon="✅")
-    tab_new, tab_list = st.tabs(["📅 Book a service", "📋 All bookings" if is_admin() else "📋 My bookings"])
-    with tab_new:
+        st.success(flash, icon="\u2705")
+    names = ["\U0001f4c5 Book a service", "\U0001f4cb All bookings" if is_admin() else "\U0001f4cb My bookings"]
+    if is_admin():
+        names.append("\U0001f4cd Service centres")
+    tabs = st.tabs(names)
+    with tabs[0]:
         _booking_form(customers)
-    with tab_list:
+    with tabs[1]:
         _booking_list(customers)
+    if is_admin():
+        with tabs[2]:
+            _centers_admin()
 
 
 _STATUS_STYLE = {
@@ -3564,7 +3738,10 @@ def page_reports(customers: List[Dict[str, Any]]) -> None:
                 mime="application/pdf",
             )
         else:
-            st.error("Could not generate the PDF - the 'fpdf' package may be missing on the server.")
+            import frontend.shared_logic as _sl
+            _why = getattr(_sl, "LAST_PDF_ERROR", "")
+            st.error(f"Could not generate the PDF: {_why}" if _why else
+                     "Could not generate the PDF - the 'fpdf2' package may be missing on the server.")
 
 
 def page_profile_wrapper() -> None:

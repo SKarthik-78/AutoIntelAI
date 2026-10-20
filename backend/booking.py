@@ -35,6 +35,7 @@ def _to_dict(booking: Booking) -> Dict[str, Any]:
         "booking_time": booking.booking_time,
         "service_type": booking.service_type,
         "dealer_name": booking.dealer_name,
+        "center_id": booking.center_id,
         "status": booking.status,
         # the bill (all 0 until an admin marks the booking Serviced and enters the charges)
         "labour_charge": float(booking.labour_charge or 0),
@@ -59,6 +60,7 @@ def book_service(
     booking_time: str,
     service_type: str,
     dealer_name: str,
+    center_id: Optional[int] = None,
 ) -> Dict[str, Any]:
 
     db: Session = SessionLocal()
@@ -74,6 +76,7 @@ def book_service(
             booking_time=booking_time,
             service_type=service_type,
             dealer_name=dealer_name,
+            center_id=center_id,
             status="Booked",
         )
 
@@ -109,11 +112,29 @@ def get_bookings() -> List[Dict[str, Any]]:
             .all()
         )
 
-        return [_to_dict(booking) for booking in bookings]
+        rows = [_to_dict(booking) for booking in bookings]
+        _add_center_details(db, rows)
+        return rows
 
     finally:
 
         db.close()
+
+
+def _add_center_details(db: Session, rows: List[Dict[str, Any]]) -> None:
+    """Add where the vehicle was booked: center_name / center_city / center_address / center_phone / center_map_url."""
+    from backend.models import ServiceCenter
+    from backend.service_centers import map_url
+
+    ids = {r["center_id"] for r in rows if r.get("center_id")}
+    found = {c.id: c for c in db.query(ServiceCenter).filter(ServiceCenter.id.in_(ids)).all()} if ids else {}
+    for r in rows:
+        c = found.get(r.get("center_id"))
+        r["center_name"] = c.name if c else ""
+        r["center_city"] = c.city if c else ""
+        r["center_address"] = (c.address or ", ".join(x for x in (c.area, c.city) if x)) if c else ""
+        r["center_phone"] = (c.phone or "") if c else ""
+        r["center_map_url"] = map_url(c.latitude, c.longitude) if c else ""
 
 # ==========================================================
 # Booking status: "Booked" (service still pending) -> "Serviced" (done)

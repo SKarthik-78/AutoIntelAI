@@ -1,3 +1,34 @@
+"""
+frontend/shared_logic.py
+AutoIntel AI - Shared, framework-agnostic logic.
+
+FIXED (this revision):
+- predict_vehicle() now delegates to backend.prediction (when importable)
+  so the desktop app, Streamlit dashboard and REST API all give the same
+  answer; the local model path is only a fallback. The local risk/action
+  maps were aligned with backend.prediction ("Low Tire Pressure" is
+  Medium everywhere).
+- Prediction cache key now includes a hash of the vehicle's readings, so
+  editing a vehicle no longer returns a stale prediction.
+- load_bookings() accepts the API bearer token; save_booking() forwards
+  the company.
+- PDF cells use new_x/new_y (falls back to the deprecated ln=1 on old fpdf).
+
+FIXED (earlier): frontend/pyside_dashboard.py (a PySide6 desktop app) used to
+import predict_vehicle / save_booking / generate_vehicle_report_pdf
+directly from frontend/dashboard.py. dashboard.py is a Streamlit
+page: it does an unguarded `import streamlit as st` at the top, its
+prediction cache used the `@st.cache_data` decorator, and its PDF
+generator called `st.warning(...)` in its error handler. That meant
+the desktop app silently depended on Streamlit being installed, and
+ran Streamlit-runtime API calls (cache_data, warning) with no active
+Streamlit script context.
+
+This module contains no Streamlit import at all. Both the Streamlit
+dashboard and the PySide6 desktop app can import from here without
+either one depending on the other's UI framework.
+"""
+
 from __future__ import annotations
 
 import hashlib
@@ -15,6 +46,8 @@ try:
     from fpdf import FPDF  # type: ignore[import-not-found]
 except ImportError:
     FPDF = None
+
+LAST_PDF_ERROR = ""  # reason the last PDF build failed (empty when it worked)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODEL_FOLDER = PROJECT_ROOT / "model"
@@ -572,8 +605,11 @@ def generate_vehicle_report_pdf(
 
         out = cast(Any, pdf).output()
         return bytes(out)
-    except Exception:
-        # No Streamlit dependency here - callers decide how to surface
-        # a failure (dashboard.py can show st.warning itself, the
-        # desktop app can show a QMessageBox, etc.)
+    except Exception as exc:
+        # Keep the real reason so callers can show it instead of guessing.
+        import traceback
+
+        global LAST_PDF_ERROR
+        LAST_PDF_ERROR = f"{type(exc).__name__}: {exc}"
+        traceback.print_exc()
         return None

@@ -78,6 +78,7 @@ class Booking(Base):
     booking_date = Column(String(50), nullable=False)
     booking_time = Column(String(50), default="")
     dealer_name = Column(String(150), default="")
+    center_id = Column(Integer, nullable=True)       # the service centre chosen (service_centers.id)
 
     status = Column(String(50), default="Booked")
 
@@ -156,3 +157,20 @@ class Telemetry(Base):
     predicted_issue = Column(String(255), default="")
     source = Column(String(50), default="device")
     created_at = Column(DateTime, default=_utcnow, index=True)
+
+
+class ServiceCenter(Base):
+    """A workshop where customers can book a service. Admins can add, edit and switch centres off."""
+    __tablename__ = "service_centers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(150), nullable=False)
+    city = Column(String(100), nullable=False)
+    area = Column(String(150), default="")          # locality, e.g. "Koramangala"
+    address = Column(String(300), default="")
+    phone = Column(String(30), default="")
+    brands = Column(String(200), default="")        # comma separated; empty = every brand
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=_utcnow)

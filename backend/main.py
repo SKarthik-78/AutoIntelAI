@@ -64,6 +64,7 @@ from backend.auth import (
 )
 from backend.booking import BOOKING_STATUSES, book_service, get_bookings, update_booking_status
 from backend.chatbot import ask_llm
+from backend.service_centers import bookings_per_center, get_center, list_centers, save_center
 from backend.email_service import send_email_detailed
 from backend.feedback import add_feedback, get_feedback
 from backend.notify_targets import (
@@ -258,6 +259,18 @@ class ChatRequest(BaseModel):
     question: str
 
 
+class ServiceCenterIn(BaseModel):
+    name: Optional[str] = None
+    city: Optional[str] = None
+    area: Optional[str] = None
+    address: Optional[str] = None
+    phone: Optional[str] = None
+    brands: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    active: Optional[bool] = None
+
+
 class BookingRequest(BaseModel):
     customer_name: str
     phone: str
@@ -266,6 +279,7 @@ class BookingRequest(BaseModel):
     booking_date: str
     booking_time: str
     company: Optional[str] = ""
+    center_id: Optional[int] = None      # the service centre chosen from GET /service-centers
 
     @field_validator("service_type")
     @classmethod
@@ -509,8 +523,39 @@ def api_mark_notification_read(notification_id: int, user: Dict[str, Any] = Depe
 # --------------------------------------------------
 # Booking (creating is public; listing requires login and is scoped)
 # --------------------------------------------------
+@app.get("/service-centers")
+def api_service_centers(city: str = "", company: str = ""):
+    """Centres a customer can choose when booking (open: it holds no personal data). Filter by city and brand."""
+    return list_centers(city=city, company=company)
+
+
+@app.post("/service-centers")
+def api_add_service_center(data: ServiceCenterIn, user: Dict[str, Any] = Depends(admin_user)):
+    return {"message": "Service centre added", "center": save_center(data.model_dump(exclude_none=True))}
+
+
+@app.put("/service-centers/{center_id}")
+def api_update_service_center(center_id: int, data: ServiceCenterIn, user: Dict[str, Any] = Depends(admin_user)):
+    saved = save_center(data.model_dump(exclude_none=True), center_id)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Service centre not found")
+    return {"message": "Service centre saved", "center": saved}
+
+
+@app.get("/service-centers/summary")
+def api_service_center_summary(user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: how many vehicles are booked at each centre."""
+    return bookings_per_center()
+
+
 @app.post("/booking")
 def api_booking(booking: BookingRequest):
+    dealer = "Authorized Service Center"
+    if booking.center_id is not None:
+        center = get_center(booking.center_id)
+        if center is None or not center["active"]:
+            raise HTTPException(status_code=400, detail="Please choose a service centre from the list.")
+        dealer = center["label"]
     result = book_service(
         booking.customer_name,
         booking.phone,
@@ -519,7 +564,8 @@ def api_booking(booking: BookingRequest):
         booking.booking_date,
         booking.booking_time,
         booking.service_type,
-        "Authorized Service Center",
+        dealer,
+        booking.center_id,
     )
     return {"message": "Service booking created successfully", "result": _without_bill(result)}
 

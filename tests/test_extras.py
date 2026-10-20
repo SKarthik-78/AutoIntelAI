@@ -470,3 +470,81 @@ def test_model_versions_and_rollback(tmp_path, admin_token, user_token):
         retrain.rollback(tmp_path, "nope")
     assert client.post("/model/rollback", headers=H(user_token)).status_code == 403
     assert client.get("/model/versions", headers=H(admin_token)).status_code == 200
+
+
+# ---------------- service centres: the customer chooses where, the admin sees where ----------------
+def _book(phone, **over):
+    body = {"customer_name": "A", "phone": phone, "vehicle_model": "X5", "service_type": "Oil",
+            "booking_date": "2026-10-01", "booking_time": "10:00", "company": "BMW"}
+    body.update(over)
+    return client.post("/booking", json=body)
+
+
+def test_service_centres_are_listed_and_filtered_by_city():
+    allc = client.get("/service-centers").json()
+    assert len(allc) >= 20 and all(c["active"] for c in allc)
+    pune = client.get("/service-centers", params={"city": "pune"}).json()           # case-insensitive
+    assert pune and {c["city"] for c in pune} == {"Pune"}
+    assert pune[0]["map_url"].startswith("https://www.openstreetmap.org/") and pune[0]["label"]
+    assert client.get("/service-centers", params={"city": "Atlantis"}).json() == []
+
+
+def test_booking_stores_the_chosen_centre_and_both_sides_can_see_it(admin_token, user_token):
+    new_customer(user_token, phone="9000000071")
+    centre = client.get("/service-centers", params={"city": "Hyderabad"}).json()[0]
+    r = _book("9000000071", center_id=centre["id"])
+    assert r.status_code == 200 and r.json()["result"]["center_id"] == centre["id"]
+    assert centre["name"] in r.json()["result"]["dealer_name"]
+
+    for token in (admin_token, user_token):                                         # admin and the owner both see where
+        row = next(b for b in client.get("/bookings", headers=H(token)).json() if b["id"] == r.json()["result"]["id"])
+        assert row["center_name"] == centre["name"] and row["center_city"] == "Hyderabad"
+        assert row["center_map_url"] and row["center_address"]
+
+
+def test_booking_with_an_unknown_or_switched_off_centre_is_refused(admin_token, user_token):
+    assert _book("9000000072", center_id=999999).status_code == 400
+    made = client.post("/service-centers", headers=H(admin_token), json={"name": "Temp Garage", "city": "Pune"})
+    cid = made.json()["center"]["id"]
+    assert _book("9000000072", center_id=cid).status_code == 200
+    off = client.put(f"/service-centers/{cid}", headers=H(admin_token), json={"active": False})
+    assert off.status_code == 200 and off.json()["center"]["active"] is False
+    assert cid not in {c["id"] for c in client.get("/service-centers").json()}       # no longer offered
+    assert _book("9000000072", center_id=cid).status_code == 400                    # and cannot be booked
+
+
+def test_only_admin_manages_centres_and_sees_the_per_centre_summary(admin_token, user_token):
+    body = {"name": "Nope", "city": "Pune"}
+    assert client.post("/service-centers", json=body).status_code == 401
+    assert client.post("/service-centers", headers=H(user_token), json=body).status_code == 403
+    assert client.put("/service-centers/1", headers=H(user_token), json={"active": False}).status_code == 403
+    assert client.get("/service-centers/summary", headers=H(user_token)).status_code == 403
+    assert client.put("/service-centers/999999", headers=H(admin_token), json={"active": True}).status_code == 404
+
+    new_customer(user_token, phone="9000000073")
+    centre = client.get("/service-centers", params={"city": "Chennai"}).json()[0]
+    assert _book("9000000073", center_id=centre["id"]).status_code == 200
+    summary = {r["center_id"]: r for r in client.get("/service-centers/summary", headers=H(admin_token)).json()}
+    assert summary[centre["id"]]["bookings"] >= 1 and summary[centre["id"]]["pending"] >= 1
+
+
+def test_booking_without_a_centre_still_works_for_older_clients(admin_token):
+    r = _book("9000000074")
+    assert r.status_code == 200 and r.json()["result"]["dealer_name"] == "Authorized Service Center"
+    assert r.json()["result"]["center_id"] is None
+
+
+def test_centres_are_created_again_when_the_table_is_missing():
+    """An older database file (or a dashboard that starts before the API) must not leave the booking form empty."""
+    from backend.database import engine
+    from backend.models import ServiceCenter
+    from backend.service_centers import list_centers
+    ServiceCenter.__table__.drop(engine)
+    assert len(list_centers()) >= 20
+
+
+def test_sample_centres_cover_many_cities_and_topping_up_adds_only_missing_ones():
+    from backend.service_centers import _SAMPLE, list_centers, seed_default_centers
+    assert len({c for c, *_ in _SAMPLE}) >= 60
+    assert len(list_centers(include_inactive=True)) >= len(_SAMPLE)
+    assert seed_default_centers() == 0  # nothing missing, nothing duplicated

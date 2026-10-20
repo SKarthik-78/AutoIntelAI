@@ -85,6 +85,7 @@ _SQLITE_MIGRATIONS = {
         "company": "VARCHAR(100) DEFAULT ''",
         "booking_time": "VARCHAR(50) DEFAULT ''",
         "dealer_name": "VARCHAR(150) DEFAULT ''",
+        "center_id": "INTEGER",
         "status": "VARCHAR(50) DEFAULT 'Booked'",
         "labour_charge": "FLOAT DEFAULT 0",
         "parts_charge": "FLOAT DEFAULT 0",
@@ -148,12 +149,16 @@ def _migrate_sqlite(db_path: str) -> None:
 
 
 def init_db():
-    from backend.models import Booking, Customer, Notification, User  # noqa: F401
+    from backend.models import Booking, Customer, Notification, ServiceCenter, User  # noqa: F401
     Base.metadata.create_all(bind=engine)
 
-    if not _is_sqlite or not engine.url.database:
-        return  # lightweight column migrations are SQLite-only
-    _migrate_sqlite(engine.url.database)
+    if _is_sqlite and engine.url.database:
+        _migrate_sqlite(engine.url.database)   # lightweight column migrations are SQLite-only
+    try:
+        from backend.service_centers import seed_default_centers
+        seed_default_centers()
+    except Exception as exc:  # never stop the app from starting because of sample data
+        print(f"Service centre seeding notice: {exc}")
 
 
 if __name__ == "__main__":
