@@ -1,0 +1,31 @@
+GOOGLE SIGN-IN - setup (about 10 minutes, free)
+================================================
+The "Continue with Google" button is already built into AutoIntel AI. It appears on the login page as soon as you put a
+Google Client ID and Client Secret in .env. Only YOU can create those, in your own Google account.
+NEVER send your Google password to anyone, and never share the Client Secret or push it to GitHub.
+
+1. Open https://console.cloud.google.com and sign in with your Google account.
+2. Top bar -> project list -> NEW PROJECT -> name it "AutoIntel AI" -> Create. Make sure it is selected.
+3. Menu -> APIs & Services -> OAuth consent screen (or "Google Auth Platform"):
+   - User type: External -> Create.  App name: AutoIntel AI.  User support e-mail and developer e-mail: your Gmail.
+   - Save. Under "Audience" / "Test users" ADD every Gmail address that will sign in during the demo (yours and your teammates').
+     (While the app is in "Testing" mode only these addresses can sign in - that is fine for a faculty demo.)
+4. Menu -> APIs & Services -> Credentials -> CREATE CREDENTIALS -> OAuth client ID:
+   - Application type: Web application.  Name: AutoIntel web.
+   - Authorized redirect URIs -> ADD URI:   http://127.0.0.1:8000/auth/oauth/google/callback
+   - Create. Copy the Client ID and the Client secret.
+5. Open C:\AutoIntelAI\.env and add these lines (no quotes, no spaces around =):
+      GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
+      GOOGLE_CLIENT_SECRET=xxxxxxxx
+      OAUTH_REDIRECT_BASE=http://127.0.0.1:8000
+      FRONTEND_URL=http://localhost:8501
+6. Stop and start the API and Streamlit again.
+7. Open http://localhost:8501 -> login page -> "Continue with Google". First-time users get a customer account; an existing
+   account with the same e-mail is signed in. Google sign-in skips the two-step code because Google already checked the user.
+
+Troubleshooting
+- "redirect_uri_mismatch": the URI in step 4 must be exactly http://127.0.0.1:8000/auth/oauth/google/callback (same port, no slash at the end).
+- "Access blocked / app not verified": add the Gmail address as a Test user (step 3).
+- No Google button: the .env lines are missing or the API was not restarted.
+- Open the app with the same host as in FRONTEND_URL (localhost:8501), and the API on 127.0.0.1:8000.
+Microsoft sign-in works the same way with MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET (Azure portal -> App registrations).

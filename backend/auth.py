@@ -52,6 +52,7 @@ def _user_dict(user: User) -> Dict[str, Any]:
         "email": user.email,
         "full_name": user.full_name,
         "role": user.role,
+        "center_id": getattr(user, "center_id", None),
     }
 
 

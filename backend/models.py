@@ -81,6 +81,7 @@ class Booking(Base):
     center_id = Column(Integer, nullable=True)       # the service centre chosen (service_centers.id)
 
     status = Column(String(50), default="Booked")
+    reminder_sent = Column(Boolean, default=False)   # the "your service is coming up" reminder has been sent
 
     # The bill, filled in when an admin marks the booking "Serviced".
     labour_charge = Column(Float, default=0)
@@ -108,6 +109,9 @@ class User(Base):
     # Two-step login (backend/mfa.py). The secret is set during setup; mfa_enabled turns it on.
     mfa_secret = Column(String(64), default="")
     mfa_enabled = Column(Boolean, default=False)
+
+    # Only for role "center_manager": the service centre this person runs (service_centers.id).
+    center_id = Column(Integer, nullable=True)
 
     created_at = Column(DateTime, default=_utcnow)
 
@@ -173,4 +177,5 @@ class ServiceCenter(Base):
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
     active = Column(Boolean, default=True)
+    capacity = Column(Integer, default=3)           # vehicles this centre can take in ONE time slot
     created_at = Column(DateTime, default=_utcnow)

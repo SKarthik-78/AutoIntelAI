@@ -23,6 +23,12 @@ from sqlalchemy.orm import Session
 from backend.database import SessionLocal
 from backend.models import Booking, _utcnow
 
+DEFAULT_SLOT_CAPACITY = 3
+
+
+class SlotFullError(ValueError):
+    """The chosen service centre cannot take another vehicle in that time slot."""
+
 
 def _to_dict(booking: Booking) -> Dict[str, Any]:
     return {
@@ -37,6 +43,7 @@ def _to_dict(booking: Booking) -> Dict[str, Any]:
         "dealer_name": booking.dealer_name,
         "center_id": booking.center_id,
         "status": booking.status,
+        "reminder_sent": bool(booking.reminder_sent),
         # the bill (all 0 until an admin marks the booking Serviced and enters the charges)
         "labour_charge": float(booking.labour_charge or 0),
         "parts_charge": float(booking.parts_charge or 0),
@@ -66,6 +73,27 @@ def book_service(
     db: Session = SessionLocal()
 
     try:
+
+        if center_id is not None:
+            from backend.models import ServiceCenter
+
+            centre = db.query(ServiceCenter).filter(ServiceCenter.id == center_id).first()
+            capacity = int(centre.capacity) if centre is not None and centre.capacity else DEFAULT_SLOT_CAPACITY
+            taken = (
+                db.query(Booking)
+                .filter(
+                    Booking.center_id == center_id,
+                    Booking.booking_date == booking_date,
+                    Booking.booking_time == booking_time,
+                    Booking.status != "Serviced",
+                )
+                .count()
+            )
+            if taken >= capacity:
+                raise SlotFullError(
+                    f"That time slot is full at this centre ({taken} of {capacity} places taken). "
+                    "Please pick another time, date or centre."
+                )
 
         booking = Booking(
             customer_name=customer_name,

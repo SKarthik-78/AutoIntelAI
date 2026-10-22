@@ -832,9 +832,10 @@ def ask_ai(prompt: str, model_label: str = "Qwen 2.5", stream_callback: Optional
         return text
 
     lang = get_current_language()
-    localized_prompt = prompt
-    if lang != "English":
-        localized_prompt = f"{prompt}\n\nRespond in {lang}."
+    # Answer in whatever language the customer wrote the question in (any language the model knows).
+    # The sidebar language is only the fallback when the question's language is unclear.
+    localized_prompt = (f"{prompt}\n\nLanguage rule: detect the language of the Customer Question and write the whole answer "
+                        f"in that same language and script. If you cannot tell, answer in {lang}.")
     # Ask for a concise answer explicitly - the single biggest lever for
     # cutting real generation time on CPU-only local models.
     localized_prompt = f"{localized_prompt}\n\nKeep the answer concise: 3 to 5 short sentences."
@@ -890,7 +891,14 @@ def render_browser_tts(text: str, key: str = "auto_tts") -> None:
         text = _clean_for_speech(text) or text
     except Exception:
         text = re.sub(r"[*_`#|]+", " ", str(text))
-    lang_code = get_speech_language_code()
+    try:
+        from frontend.i18n import detect_script_language
+    except Exception:
+        try:
+            from i18n import detect_script_language
+        except Exception:
+            detect_script_language = lambda _t: ""  # noqa: E731
+    lang_code = detect_script_language(text) or get_speech_language_code()
     speed = st.session_state.get("voice_speed", "1.0x")
     try:
         rate_val = float(str(speed).replace("x", ""))
@@ -1203,6 +1211,12 @@ def is_admin() -> bool:
     return str(user.get("role", "customer")).lower() == "admin"
 
 
+def is_manager() -> bool:
+    """A service-centre manager: sees and services only the bookings of their own centre."""
+    user = st.session_state.get("current_user", {}) or {}
+    return str(user.get("role", "")).lower() == "center_manager" and user.get("center_id") is not None
+
+
 def my_customer_records(customers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Customer records whose email matches the logged-in account's email.
     Admins get everything; everyone else gets only their own match(es)."""
@@ -1285,9 +1299,14 @@ NAV_ITEMS = [
 ADMIN_ONLY_PAGES = {"customers", "add_customer", "alerts", "analytics"}
 
 
+MANAGER_PAGES = ("bookings", "settings")
+
+
 def visible_nav_items() -> List[tuple]:
     if is_admin():
         return NAV_ITEMS
+    if is_manager():
+        return [item for item in NAV_ITEMS if item[0] in MANAGER_PAGES]
     return [item for item in NAV_ITEMS if item[0] not in ADMIN_ONLY_PAGES]
 
 
@@ -1344,7 +1363,7 @@ def render_sidebar(customers: List[Dict[str, Any]]) -> None:
         )
 
         user = st.session_state.get("current_user", {}) or {}
-        role_label = "Admin" if is_admin() else "Customer"
+        role_label = "Admin" if is_admin() else "Centre manager" if is_manager() else "Customer"
         st.caption(f"Signed in as **{user.get('username', '')}** · {role_label}")
 
         # Search (and the customer-jump results it produces) is scoped
@@ -2840,6 +2859,15 @@ def fetch_bookings(customers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 try:
+    import booking_extras as bx  # type: ignore
+except ImportError:  # pragma: no cover - run from the project root
+    try:
+        from frontend import booking_extras as bx  # type: ignore
+    except ImportError:
+        bx = None  # the extra booking features are simply switched off if frontend/booking_extras.py is missing
+
+
+try:
     from invoice import (  # type: ignore
         DEFAULT_GST_PERCENT, bill_of, compute_bill, has_bill, inr, invoice_filename,
         invoice_html, invoice_number, invoice_pdf, suggested_labour,
@@ -2906,6 +2934,11 @@ def create_booking(payload: Dict[str, Any]) -> Any:
             return True, "", (res.json().get("result") or {})
         if res.status_code == 422:
             return False, "Please check the details - name, phone, vehicle, date and time are all required.", {}
+        if res.status_code in (400, 409):   # e.g. "That time slot is full at this centre"
+            try:
+                return False, str(res.json().get("detail") or f"the server answered HTTP {res.status_code}."), {}
+            except ValueError:
+                pass
         return False, f"the server answered HTTP {res.status_code}.", {}
     except requests.ConnectionError:
         reason = f"the API server is not running at {API_URL}"
@@ -3033,12 +3066,16 @@ def _booking_form(customers: List[Dict[str, Any]]) -> None:
             help="Bookings are linked to the customer by this phone number, so keep the number from the customer record.",
         )
 
+    if bx is not None and service:
+        bx.cost_estimate_box(service, rec.get("risk_level"))
+
     if raw_phone and _phone_digits(phone)[-10:] != _phone_digits(raw_phone)[-10:] and not is_admin():
         st.caption("Note: this number differs from the one on your vehicle record, so the booking may not appear under 'My bookings'.")
 
     # ---- where to service the vehicle ----
     centers = _centers_for(rec.get("city"), rec.get("company"))
     center = None
+    slot_full = False
     st.markdown("##### 📍 Service centre")
     if not centers:
         st.warning("No service centres are set up yet. An administrator can add them under Bookings → Service centres.")
@@ -3050,13 +3087,28 @@ def _booking_form(customers: List[Dict[str, Any]]) -> None:
         city_pick = st.selectbox("Filter the list by city (the map always shows every centre)", ["All cities"] + cities,
                                  key=f"book_city_{rid}")
         pool = centers if city_pick == "All cities" else [c for c in centers if str(c.get("city", "")) == city_pick]
-        labels = {f"{c['name']} · {c.get('area') or c.get('city')}, {c.get('city')}": c for c in pool}
+        if bx is not None:
+            sort_from = st.selectbox(
+                "Sort the centres by distance from", ["My city (as listed)"] + cities, index=0, key=f"book_sort_{rid}",
+                help="Pick a city to see every centre with its distance in km, nearest first.")
+            if sort_from != "My city (as listed)":
+                pool = bx.sorted_by_distance(pool, sort_from)
+        labels = {(bx.center_label(c) if bx is not None else f"{c['name']} · {c.get('area') or c.get('city')}, {c.get('city')}"): c
+                  for c in pool}
         pick = st.selectbox("Choose the centre where the vehicle will be serviced", list(labels.keys()), key=f"book_center_{rid}")
         center = labels[pick]
         info = f"**{center['name']}**  \n📍 {center.get('address') or center.get('city')}"
         if center.get("phone"):
             info += f"  \n📞 {center['phone']}"
         st.info(info)
+        if center.get("rating"):
+            st.caption(f"Customer rating: ★ {center['rating']:g} from {center.get('rating_count', 0)} review(s)")
+        if bx is not None:
+            slot_info = bx.slot_status(center.get("id"), day)
+            bx.slots_caption(slot_info, day)
+            if slot is not None and slot in slot_info and slot_info[slot]["left"] == 0:
+                slot_full = True
+                st.error(f"{slot} is full at this centre on {day.strftime('%d %b %Y')}. Please pick another time, date or centre.")
         _centres_map(centers, center.get("id"))
         if center.get("map_url"):
             st.link_button("Open this centre in OpenStreetMap", center["map_url"], icon=":material/map:")
@@ -3070,6 +3122,8 @@ def _booking_form(customers: List[Dict[str, Any]]) -> None:
             st.error("Please enter a valid contact phone number.")
         elif center is None:
             st.error("Please choose a service centre.")
+        elif slot_full:
+            st.error("That time slot is full at this centre - please pick another time, date or centre.")
         else:
             day_text = day.isoformat()
             clash = [
@@ -3359,7 +3413,8 @@ def _centres_map(centers: List[Dict[str, Any]], selected_id: Any = None) -> None
                      "size": 14000 if chosen else 6000})
     if rows:
         st.map(pd.DataFrame(rows), latitude="lat", longitude="lon", color="color", size="size", zoom=4)
-        st.caption("Red = the centre you picked; blue = all other centres.")
+        st.caption("Red = the centre you picked; blue = all other centres." if selected_id is not None
+                   else f"All {len(rows)} service centres.")
 
 
 def _centers_admin() -> None:
@@ -3421,14 +3476,86 @@ def _centers_admin() -> None:
                 if _save(payload):
                     st.success(f"Added {name.strip()} ({city.strip()}).")
     if rows:
-        with st.expander("Switch a centre on or off"):
+        with st.expander("Switch a centre on or off / set its capacity"):
             labels = {f"{r['name']} \u00b7 {r['city']}": r for r in rows}
             pick = st.selectbox("Centre", list(labels.keys()), key="sc_pick")
             cur = labels[pick]
             active = st.checkbox("Customers can choose this centre", value=cur["active"], key=f"sc_active_{cur['center_id']}")
+            capacity = st.number_input(
+                "Vehicles this centre can take in ONE time slot", min_value=1, max_value=50, value=int(cur.get("capacity") or 3),
+                step=1, key=f"sc_cap_{cur['center_id']}", help="When a slot reaches this number, customers can no longer book it.")
             if st.button("Save", key="sc_save"):
-                if _save({"active": active}, cur["center_id"]):
+                if _save({"active": active, "capacity": int(capacity)}, cur["center_id"]):
                     st.success("Saved.")
+                    st.rerun()
+    if bx is not None:
+        bx.import_panel()
+        bx.managers_panel(_service_centers_now() or [])
+
+
+def page_centre_manager() -> None:
+    """The workshop manager's page: only the bookings of their own service centre, with the same bill form as the admin."""
+    st.subheader("Service centre")
+    flash = st.session_state.pop("_booking_flash", None)
+    if flash:
+        st.success(flash, icon="\u2705")
+    ok, me = bx.api_get("/centre/me") if bx is not None else (False, "")
+    if not ok:
+        st.error(f"Your service centre could not be loaded: {me}")
+        return
+    centre = me["center"]
+    st.markdown(f"#### \U0001f4cd {centre['name']}")
+    st.caption(f"{centre.get('address') or centre.get('city')} \u00b7 capacity {centre.get('capacity', 3)} vehicle(s) per time slot")
+    rows = fetch_bookings([])
+    today = date.today()
+    pending = [b for b in rows if not _is_serviced(b)]
+    serviced = [b for b in rows if _is_serviced(b)]
+    k1, k2, k3 = st.columns(3)
+    for col, (label, value) in zip((k1, k2, k3), (("Bookings", len(rows)), ("Pending", len(pending)), ("Serviced", len(serviced)))):
+        col.markdown(f'<div class="p-kpi"><div class="p-kpi-label">{label}</div><div class="p-kpi-value">{value}</div></div>', unsafe_allow_html=True)
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+    billing = bill_of is not None
+    if billing:
+        _bill_panel(rows)
+
+    def day_of(b: Dict[str, Any]) -> Any:
+        return _parse_day(b.get("booking_date")) or date.max
+
+    soon = [b for b in pending if today <= day_of(b) <= today + timedelta(days=1)]
+    if soon:
+        st.info("**Today & tomorrow:** " + " \u00b7 ".join(
+            f"#{b['id']} {b.get('customer_name', '')} ({b.get('vehicle_model', '')}) {b.get('booking_date', '')} {b.get('booking_time', '')}"
+            for b in soon[:8]), icon="\u23f0")
+
+    st.markdown("#### \U0001f527 Vehicles to service")
+    if not pending:
+        st.success("Nothing pending - every booking at this centre has been serviced.", icon="\u2705")
+    for b in sorted(pending, key=lambda x: (day_of(x), str(x.get("booking_time", ""))))[:40]:
+        info, btn = st.columns([5, 1.4], vertical_alignment="center")
+        flag = " \u00b7 \u26a0\ufe0f overdue" if day_of(b) < today else ""
+        info.markdown(f"**#{b.get('id')} \u00b7 {b.get('customer_name', '')}** \u00b7 {_vehicle_name(b.get('company'), b.get('vehicle_model'))} \u00b7 "
+                      f"{b.get('service_type', '')} \u00b7 {b.get('booking_date', '')} {b.get('booking_time', '')}{flag}")
+        if btn.button("Serviced", key=f"mgr_serviced_{b.get('id')}", icon=":material/check_circle:", width="stretch"):
+            if billing:
+                st.session_state["bill_form"] = b.get("id")
+                st.rerun()
+            done, error = set_booking_status(b.get("id"), "Serviced")
+            if done:
+                st.session_state["_booking_flash"] = f"Booking #{b.get('id')} is marked **Serviced**."
+                st.rerun()
+            else:
+                st.error(f"Could not update the booking: {error}")
+        if billing and str(st.session_state.get("bill_form")) == str(b.get("id")):
+            _bill_form(b, editing=False)
+
+    if serviced:
+        with st.expander(f"Serviced ({len(serviced)}) - bills", expanded=False):
+            for b in sorted(serviced, key=lambda x: -int(x.get("id") or 0))[:20]:
+                info, bill_btn = st.columns([5, 1.4], vertical_alignment="center")
+                total = f" \u00b7 **{inr(bill_of(b)['total'])}**" if billing and has_bill(b) else ""
+                info.markdown(f"#{b.get('id')} \u00b7 {b.get('customer_name', '')} \u00b7 {b.get('service_type', '')}{total}")
+                if billing and has_bill(b) and bill_btn.button("View bill", key=f"mgr_viewbill_{b.get('id')}", width="stretch"):
+                    st.session_state["bill_view"] = b.get("id")
                     st.rerun()
 
 
@@ -3437,16 +3564,39 @@ def page_bookings(customers: List[Dict[str, Any]]) -> None:
     flash = st.session_state.pop("_booking_flash", None)
     if flash:
         st.success(flash, icon="\u2705")
+    if bx is not None:
+        try:
+            bx.reminders_panel(is_admin())
+            bx.suggestions_panel(is_admin())
+        except Exception as exc:  # the extras must never take the page down
+            st.caption(f"(Reminders are unavailable right now: {type(exc).__name__})")
     names = ["\U0001f4c5 Book a service", "\U0001f4cb All bookings" if is_admin() else "\U0001f4cb My bookings"]
+    if bx is not None:
+        names.append("\U0001f558 Vehicle history")
     if is_admin():
         names.append("\U0001f4cd Service centres")
     tabs = st.tabs(names)
     with tabs[0]:
         _booking_form(customers)
     with tabs[1]:
+        if bx is not None and is_admin():
+            try:
+                bx.export_panel({str(c.get("name")): c.get("id") for c in _service_centers_now()})
+            except Exception as exc:
+                st.caption(f"(Export is unavailable right now: {type(exc).__name__})")
+        if bx is not None and not is_admin():
+            try:
+                bx.calendar_panel()
+            except Exception as exc:
+                st.caption(f"(Calendar export is unavailable right now: {type(exc).__name__})")
         _booking_list(customers)
+    nxt = 2
+    if bx is not None:
+        with tabs[nxt]:
+            bx.history_tab(visible_customers(customers))
+        nxt += 1
     if is_admin():
-        with tabs[2]:
+        with tabs[nxt]:
             _centers_admin()
 
 
@@ -3800,6 +3950,9 @@ def dashboard_premium_main() -> None:
     # reads it (and clears it) to pre-select the customer the admin searched for.
 
     page = st.session_state.current_page
+    if is_manager() and page not in MANAGER_PAGES:
+        st.session_state.current_page = "bookings"
+        page = "bookings"
     if page in ADMIN_ONLY_PAGES and not is_admin():
         # Defense in depth: even if current_page ever ends up set to an
         # admin-only page some other way, never actually render it for a
@@ -3814,7 +3967,10 @@ def dashboard_premium_main() -> None:
     elif page == "add_customer":
         page_add_customer()
     elif page == "bookings":
-        page_bookings(customers)
+        if is_manager():
+            page_centre_manager()
+        else:
+            page_bookings(customers)
     elif page == "alerts":
         page_alerts(customers)
     elif page == "assistant":

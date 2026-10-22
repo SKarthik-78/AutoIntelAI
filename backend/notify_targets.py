@@ -1,3 +1,22 @@
+"""
+backend/notify_targets.py
+AutoIntel AI - WHO receives a notification's e-mail
+
+The customer records in a demo / imported dataset have made-up e-mail
+addresses, so a real e-mail to them goes nowhere. One optional .env setting
+sends every alert to YOUR OWN address instead (the in-app notification is
+still saved for the customer):
+
+    NOTIFY_EMAIL_TO=autointelai.project@gmail.com,someone@gmail.com
+
+Several values can be separated with commas or semicolons. If it is empty or
+missing, the customer's own e-mail from their record is used (the normal
+behaviour for a real deployment).
+
+Because the messages no longer go to the customer, they say which customer the
+alert is about.
+"""
+
 import os
 import re
 from typing import Any, Dict, List, Tuple

@@ -1,3 +1,8 @@
+"""
+backend/chatbot.py
+AutoIntel AI - Multi-Tier Generative AI & Knowledge Chatbot Engine
+"""
+
 import os
 import re
 import sys

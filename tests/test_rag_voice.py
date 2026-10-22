@@ -50,11 +50,10 @@ def test_voice_helpers_never_crash_without_hardware():
 
 
 def test_each_question_gets_its_own_answer_even_with_vehicle_details_in_the_prompt(monkeypatch):
-    import backend.chatbot as c
+    from backend import chatbot as c        # no real AI engine (a running Ollama / a Gemini key would give a different wording)
     monkeypatch.setattr(c, "_try_gemini_api", lambda *a, **k: None)
     monkeypatch.setattr(c, "_try_openai_api", lambda *a, **k: None)
     monkeypatch.setattr(c, "_try_ollama_llm", lambda *a, **k: None)
-
     def prompt(q):
         return ("You are AutoIntel AI.\n\nVehicle: BMW X5\nPredicted Issue: Brake\nRisk Level: High\n"
                 "Recommended Action: Immediate Service\nBattery Health: 98 %\nBrake Wear: 84 %\n\n"
@@ -64,3 +63,4 @@ def test_each_question_gets_its_own_answer_even_with_vehicle_details_in_the_prom
     assert battery != engine
     assert "battery" in battery.lower() and "98 %" in battery          # topic answer + this vehicle's own reading
     assert "coolant" in engine.lower()
+

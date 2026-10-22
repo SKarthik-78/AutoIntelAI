@@ -31,7 +31,7 @@ def no_real_messages(monkeypatch):
     sent = {"email": []}
     # .env redirects alerts to the owner's own addresses; tests must start from "no redirect"
     # (tests that need a redirect set it themselves with monkeypatch.setenv).
-    for name in ("NOTIFY_EMAIL_TO",):
+    for name in ("NOTIFY_EMAIL_TO",):   # a developer's .env must not change the tests
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(main_module, "send_email_detailed",
                         lambda to_email=None, subject="", message="", html_message=None:

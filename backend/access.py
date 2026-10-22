@@ -8,6 +8,11 @@ def is_admin(user: Optional[Dict[str, Any]]) -> bool:
     return str((user or {}).get("role", "")).strip().lower() == "admin"
 
 
+def is_center_manager(user: Optional[Dict[str, Any]]) -> bool:
+    """A workshop manager: sees and services only the bookings of their own service centre."""
+    return str((user or {}).get("role", "")).strip().lower() == "center_manager" and (user or {}).get("center_id") is not None
+
+
 def norm_email(value: Any) -> str:
     return str(value or "").strip().lower()
 
@@ -42,6 +47,8 @@ def filter_bookings(
     bookings whose phone matches one of the user's own customer records."""
     if is_admin(user):
         return list(bookings)
+    if is_center_manager(user):
+        return [b for b in bookings if b.get("center_id") == user.get("center_id")]
     my_phones = {_phone_key(c.get("phone")) for c in filter_customers(user, customers)}
     my_phones.discard("")
     return [b for b in bookings if _phone_key(b.get("phone")) in my_phones]

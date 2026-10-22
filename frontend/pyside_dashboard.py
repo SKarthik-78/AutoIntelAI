@@ -590,8 +590,25 @@ class AutoIntelWindow(QMainWindow):
     def book_service(self) -> None:
         if self.selected_user is None:
             return
-        booking = save_booking(self.selected_user, note="Requested from PySide6 dashboard")
-        QMessageBox.information(self, "Service Booked", f"Booking ID: {booking['booking_id']}")
+        try:
+            from frontend.desktop_booking import BookingDialog, make_booking
+        except Exception:    # the booking window needs the backend code; without it keep the quick booking
+            booking = save_booking(self.selected_user, note="Requested from PySide6 dashboard")
+            QMessageBox.information(self, "Service Booked", f"Booking ID: {booking['booking_id']}")
+            return
+        dialog = BookingDialog(self, self.selected_user)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        values = dialog.values()
+        try:
+            booking = make_booking(self.selected_user, values)
+        except Exception as exc:     # e.g. the slot filled up while the window was open
+            QMessageBox.warning(self, "Booking not saved", str(exc))
+            return
+        QMessageBox.information(
+            self, "Service Booked",
+            f"Booking #{booking.get('id')} confirmed\n{values['service_type']}\n{values['center_name']}\n"
+            f"{values['booking_date']} at {values['booking_time']}")
 
     def download_report(self) -> None:
         if self.selected_user is None:

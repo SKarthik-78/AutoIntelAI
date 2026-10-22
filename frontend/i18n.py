@@ -298,6 +298,29 @@ def t(key: str, default: str = '') -> str:
     return lang_dict.get(key, TRANSLATIONS['English'].get(key, default or key))
 
 
+# Writing systems -> speech language code. Lets the assistant read an answer aloud in the language it was written in,
+# whatever language the customer asked in (the sidebar language is only the fallback).
+_SCRIPT_SPEECH = (
+    (0x0900, 0x097F, 'hi-IN'), (0x0980, 0x09FF, 'bn-IN'), (0x0A00, 0x0A7F, 'pa-IN'), (0x0A80, 0x0AFF, 'gu-IN'),
+    (0x0B80, 0x0BFF, 'ta-IN'), (0x0C00, 0x0C7F, 'te-IN'), (0x0C80, 0x0CFF, 'kn-IN'), (0x0D00, 0x0D7F, 'ml-IN'),
+    (0x0E00, 0x0E7F, 'th-TH'), (0x0600, 0x06FF, 'ar-SA'), (0x0400, 0x04FF, 'ru-RU'), (0x0370, 0x03FF, 'el-GR'),
+    (0x0590, 0x05FF, 'he-IL'), (0x3040, 0x30FF, 'ja-JP'), (0xAC00, 0xD7AF, 'ko-KR'), (0x4E00, 0x9FFF, 'zh-CN'),
+)
+
+
+def detect_script_language(text: str) -> str:
+    """Speech language code for the writing system used most in `text`, or '' for Latin-letter text (English, Spanish,
+    French ... cannot be told apart by letters alone, so the caller keeps the sidebar language)."""
+    counts: Dict[str, int] = {}
+    for ch in str(text or ''):
+        o = ord(ch)
+        for lo, hi, code in _SCRIPT_SPEECH:
+            if lo <= o <= hi:
+                counts[code] = counts.get(code, 0) + 1
+                break
+    return max(counts, key=counts.get) if counts else ''
+
+
 def get_speech_language_code() -> str:
     lang = get_current_language()
     return TRANSLATIONS.get(lang, TRANSLATIONS['English']).get('speech_lang_code', 'en-US')

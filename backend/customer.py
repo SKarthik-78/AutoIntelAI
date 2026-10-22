@@ -1,3 +1,8 @@
+"""
+backend/customer.py
+AutoIntel AI - Customer CRUD (SQLAlchemy ORM)
+"""
+
 import re
 import secrets
 from typing import Any, Dict, List, Optional

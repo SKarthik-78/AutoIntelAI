@@ -1,3 +1,20 @@
+"""
+backend/renumber_customers.py
+Give the customers the ids 1, 2, 3 ... (in their current order) with no gaps.
+
+Everything that points to a customer id is updated too (notifications and feedback).
+Notifications/feedback of customers that no longer exist are removed. Old report files
+are named with the OLD ids, so they are moved to reports/old_reports_<time>/ (otherwise
+an old report would show up under a different customer).
+
+    python -m backend.renumber_customers            # preview, nothing is changed
+    python -m backend.renumber_customers --apply    # do it (a backup copy of the database is made first)
+    python -m backend.renumber_customers --first "Surya Karthik" --apply    # that customer becomes id 1, the rest follow
+    python -m backend.renumber_customers --bookings --apply                 # ALSO number the service bookings 1, 2, 3 ...
+(Bill numbers are built from the booking id, so bills already printed would carry the old numbers.)
+Stop the API before running it.
+"""
+
 import argparse
 import shutil
 import sys

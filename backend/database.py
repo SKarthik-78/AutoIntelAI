@@ -87,6 +87,7 @@ _SQLITE_MIGRATIONS = {
         "dealer_name": "VARCHAR(150) DEFAULT ''",
         "center_id": "INTEGER",
         "status": "VARCHAR(50) DEFAULT 'Booked'",
+        "reminder_sent": "BOOLEAN DEFAULT 0",
         "labour_charge": "FLOAT DEFAULT 0",
         "parts_charge": "FLOAT DEFAULT 0",
         "discount": "FLOAT DEFAULT 0",
@@ -95,12 +96,16 @@ _SQLITE_MIGRATIONS = {
         "serviced_at": "DATETIME",
         "created_at": "DATETIME",
     },
+    "service_centers": {
+        "capacity": "INTEGER DEFAULT 3",
+    },
     "users": {
         "full_name": "VARCHAR(150) DEFAULT ''",
         "role": "VARCHAR(50) DEFAULT 'customer'",
         "created_at": "DATETIME",
         "mfa_secret": "VARCHAR(64) DEFAULT ''",
         "mfa_enabled": "BOOLEAN DEFAULT 0",
+        "center_id": "INTEGER",
     },
 }
 

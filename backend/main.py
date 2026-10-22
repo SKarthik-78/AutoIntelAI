@@ -37,6 +37,7 @@ ignores any client-supplied role.
 """
 
 import hmac
+from contextlib import asynccontextmanager
 import os
 import re
 import threading
@@ -46,11 +47,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from starlette.concurrency import run_in_threadpool
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, field_validator, model_validator
 
 from backend.access import (
+    is_center_manager,
     filter_bookings,
     filter_customers,
     is_admin,
@@ -62,9 +64,10 @@ from backend.auth import (
     demo_customers, demo_enabled, demo_login, get_user, login_user, register_user,
     request_password_reset, reset_password,
 )
-from backend.booking import BOOKING_STATUSES, book_service, get_bookings, update_booking_status
+from backend.booking import BOOKING_STATUSES, SlotFullError, book_service, get_bookings, update_booking_status
 from backend.chatbot import ask_llm
-from backend.service_centers import bookings_per_center, get_center, list_centers, save_center
+from backend import metrics, scheduler, service_extras as extras
+from backend.service_centers import bookings_per_center, create_manager, get_center, list_centers, list_managers, save_center
 from backend.email_service import send_email_detailed
 from backend.feedback import add_feedback, get_feedback
 from backend.notify_targets import (
@@ -97,13 +100,44 @@ from backend.utils import validate_email, validate_phone
 # --------------------------------------------------
 # App
 # --------------------------------------------------
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """Start the automatic reminder loop with the API (it does nothing unless REMINDER_AUTO=1) and stop it with the API."""
+    scheduler.start(_send_reminders_now)
+    try:
+        yield
+    finally:
+        scheduler.stop()
+
+
 app = FastAPI(
+    lifespan=_lifespan,
     title="AutoIntel AI API",
     description="AI-powered vehicle maintenance and customer management API",
     version="1.0.0",
 )
 
 init_db()
+
+
+@app.middleware("http")
+async def _versioned_paths_and_metrics(request: Request, call_next):
+    """/api/v1/<anything> is the same as /<anything> (so a client can pin a version), and every request is counted
+    for GET /metrics."""
+    path = request.scope.get("path", "")
+    if path == "/api/v1" or path.startswith("/api/v1/"):
+        new_path = path[len("/api/v1"):] or "/"
+        request.scope["path"] = new_path
+        request.scope["raw_path"] = new_path.encode("utf-8")
+    started = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        route = request.scope.get("route")
+        metrics.observe(request.method, getattr(route, "path", None) or "(unmatched)", status, time.perf_counter() - started)
 
 
 # --------------------------------------------------
@@ -145,7 +179,15 @@ def current_user(authorization: Optional[str] = Header(default=None)) -> Dict[st
         "username": account["username"],
         "role": account.get("role") or "customer",
         "email": account.get("email") or "",
+        "center_id": account.get("center_id"),
     }
+
+
+def staff_user(user: Dict[str, Any] = Depends(current_user)) -> Dict[str, Any]:
+    """An administrator, or a centre manager (who is limited to their own centre by the endpoint using this)."""
+    if not (is_admin(user) or is_center_manager(user)):
+        raise HTTPException(status_code=403, detail="Administrator or service-centre manager access required.")
+    return user
 
 
 def admin_user(user: Dict[str, Any] = Depends(current_user)) -> Dict[str, Any]:
@@ -269,6 +311,35 @@ class ServiceCenterIn(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     active: Optional[bool] = None
+    capacity: Optional[int] = None        # vehicles the centre can take in one time slot
+
+    @field_validator("capacity")
+    @classmethod
+    def _check_capacity(cls, value: Optional[int]) -> Optional[int]:
+        if value is not None and not 1 <= value <= 50:
+            raise ValueError("Capacity must be between 1 and 50 vehicles per time slot.")
+        return value
+
+
+class EstimateRequest(BaseModel):
+    service_type: str
+    risk_level: Optional[str] = "Low"
+
+
+class CentersImport(BaseModel):
+    csv: str
+
+
+class ManagerIn(BaseModel):
+    username: str
+    email: str
+    password: str
+    full_name: Optional[str] = ""
+
+    @field_validator("email")
+    @classmethod
+    def _check_manager_email(cls, value: str) -> str:
+        return _check_email(value) or ""
 
 
 class BookingRequest(BaseModel):
@@ -493,7 +564,6 @@ def api_create_notification(data: NotificationCreate, user: Dict[str, Any] = Dep
         "notification": note,
         "email": summarise(email_results),
     }
-
     return result
 
 
@@ -548,26 +618,92 @@ def api_service_center_summary(user: Dict[str, Any] = Depends(admin_user)):
     return bookings_per_center()
 
 
+@app.get("/service-centers/nearest")
+def api_nearest_centers(lat: Optional[float] = None, lon: Optional[float] = None, city: str = "",
+                        company: str = "", limit: int = 5):
+    """Centres nearest to a point (lat + lon) or to the middle of a city, with the distance in km. Open: no personal data."""
+    centers = list_centers(company=company)
+    if lat is None or lon is None:
+        point = extras.city_point(centers, city) if city.strip() else None
+        if point is None:
+            raise HTTPException(status_code=400, detail="Give lat and lon, or the name of a city that has service centres.")
+        lat, lon = point
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise HTTPException(status_code=400, detail="lat must be -90..90 and lon -180..180.")
+    return {"from": {"lat": lat, "lon": lon}, "centers": extras.nearest_centers(centers, lat, lon, limit)}
+
+
+@app.get("/service-centers/{center_id}/slots")
+def api_center_slots(center_id: int, date: str):
+    """How many places are left in each time slot of a centre on a day (date=YYYY-MM-DD). Open."""
+    try:
+        slots = extras.slot_availability(center_id, date)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if slots is None:
+        raise HTTPException(status_code=404, detail="Service centre not found")
+    return {"center_id": center_id, "date": date[:10], "slots": slots}
+
+
+@app.post("/service-centers/import")
+def api_import_centers(data: CentersImport, user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: add many centres from CSV text (header: name,city,area,address,phone,brands,latitude,longitude,capacity)."""
+    try:
+        return extras.import_centers_csv(data.csv)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/service-centers/import-template")
+def api_import_template():
+    return {"csv": extras.IMPORT_TEMPLATE}
+
+
+@app.post("/booking/estimate")
+def api_booking_estimate(data: EstimateRequest):
+    """A price range for the chosen services, before booking. Open: it holds no personal data."""
+    try:
+        return extras.estimate_cost(data.service_type, data.risk_level or "Low")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @app.post("/booking")
-def api_booking(booking: BookingRequest):
+def api_booking(booking: BookingRequest, background: BackgroundTasks):
     dealer = "Authorized Service Center"
     if booking.center_id is not None:
         center = get_center(booking.center_id)
         if center is None or not center["active"]:
             raise HTTPException(status_code=400, detail="Please choose a service centre from the list.")
         dealer = center["label"]
-    result = book_service(
-        booking.customer_name,
-        booking.phone,
-        booking.vehicle_model,
-        booking.company or "",
-        booking.booking_date,
-        booking.booking_time,
-        booking.service_type,
-        dealer,
-        booking.center_id,
-    )
-    return {"message": "Service booking created successfully", "result": _without_bill(result)}
+    try:
+        result = book_service(
+            booking.customer_name,
+            booking.phone,
+            booking.vehicle_model,
+            booking.company or "",
+            booking.booking_date,
+            booking.booking_time,
+            booking.service_type,
+            dealer,
+            booking.center_id,
+        )
+    except SlotFullError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    out = _without_bill(result)
+
+    def _confirm() -> None:   # runs AFTER the answer is sent: a slow mail server never delays or fails the booking
+        try:
+            centre = get_center(booking.center_id) if booking.center_id else None
+            shown = {**result, "center_name": (centre or {}).get("name", ""), "center_address": (centre or {}).get("address", "")}
+            customers = get_customers()
+            extras.send_booking_confirmation(shown, customers, send_email_detailed, email_recipients)
+        except Exception as exc:
+            print(f"[booking] confirmation e-mail skipped: {exc}")
+
+    background.add_task(_confirm)
+    out_mail = "queued"
+    return {"message": "Service booking created successfully", "result": out, "email": out_mail}
 
 
 _BILL_FIELDS = ("labour_charge", "parts_charge", "discount", "gst_percent", "bill_notes")
@@ -588,14 +724,159 @@ def api_get_bookings(user: Dict[str, Any] = Depends(current_user)):
 
 @app.put("/bookings/{booking_id}/status")
 def api_update_booking_status(
-    booking_id: int, data: BookingStatusUpdate, user: Dict[str, Any] = Depends(admin_user)
+    booking_id: int, data: BookingStatusUpdate, user: Dict[str, Any] = Depends(staff_user)
 ):
-    """Admin only: mark a booking "Serviced" (done, optionally with its bill) or back to "Booked" (still pending)."""
+    """Admin (any booking) or a centre manager (only bookings of their own centre): mark a booking "Serviced"
+    (done, optionally with its bill) or back to "Booked" (still pending)."""
+    if not is_admin(user):
+        mine = {b["id"] for b in filter_bookings(user, get_bookings(), [])}
+        if booking_id not in mine:
+            raise HTTPException(status_code=404, detail="Booking not found")      # not theirs: same answer as "missing"
     bill = data.model_dump(exclude={"status"}, exclude_none=True) if data.status == "Serviced" else None
     booking = update_booking_status(booking_id, data.status, bill)
     if booking is None:
         raise HTTPException(status_code=404, detail="Booking not found")
     return {"message": f"Booking marked {booking['status']}", "booking": booking}
+
+
+@app.get("/bookings/export.csv")
+def api_export_bookings(center_id: Optional[int] = None, status: str = "", date_from: str = "", date_to: str = "",
+                        user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: the bookings as a CSV file (filter by centre, status and date range)."""
+    try:
+        text = extras.bookings_csv(get_bookings(), center_id, status, date_from, date_to)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return Response(content=text.encode("utf-8"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="bookings.csv"'})
+
+
+@app.get("/reminders")
+def api_reminders(days: int = 2, user: Dict[str, Any] = Depends(current_user)):
+    """Bookings coming up in the next `days` days, and pending ones whose date has passed (your own; admin: all)."""
+    rows = filter_bookings(user, get_bookings(), get_customers())
+    if not is_admin(user):
+        rows = [_without_bill(b) for b in rows]
+    return extras.reminders_for(rows, days=max(0, min(days, 30)))
+
+
+def _send_reminders_now() -> Dict[str, Any]:
+    """One reminder run (used by the admin's button AND by the automatic scheduler)."""
+    return extras.send_due_reminders(get_bookings(), get_customers(), send_email_detailed, create_notification,
+                                     email_recipients)
+
+
+@app.post("/reminders/send")
+def api_send_reminders(user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: notify (in-app + e-mail) the customers whose booking is today or tomorrow. Each booking is reminded once."""
+    return scheduler.run_locked(_send_reminders_now)
+
+
+@app.get("/reminders/schedule")
+def api_reminder_schedule(user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: is the automatic reminder loop on (REMINDER_AUTO=1), how often, and what its last run did."""
+    return scheduler.status()
+
+
+@app.get("/customers/{customer_id}/history")
+def api_vehicle_history(customer_id: int, user: Dict[str, Any] = Depends(current_user)):
+    """One vehicle's service history: visits, what was spent, sensor risk readings and feedback."""
+    customer = _owned_customer_or_404(customer_id, user)
+    history = extras.vehicle_history(customer, get_bookings())
+    return history
+
+
+@app.get("/service-suggestions")
+def api_service_suggestions(user: Dict[str, Any] = Depends(current_user)):
+    """Vehicles that should be booked in now (sensor readings / AI risk), without an open booking. Yours; admin: all."""
+    customers = filter_customers(user, get_customers())
+    return extras.service_suggestions(customers, get_bookings())
+
+
+def _calendar_response(text: str, name: str) -> Response:
+    return Response(content=text.encode("utf-8"), media_type="text/calendar; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.get("/bookings/calendar.ics")
+def api_calendar_all(user: Dict[str, Any] = Depends(current_user)):
+    """Your upcoming (not yet serviced) bookings as a calendar file - opens in Google / Apple / Outlook calendar."""
+    rows = filter_bookings(user, get_bookings(), get_customers())
+    return _calendar_response(extras.bookings_ics(rows), "autointel-bookings.ics")
+
+
+@app.get("/bookings/{booking_id}/calendar.ics")
+def api_calendar_one(booking_id: int, user: Dict[str, Any] = Depends(current_user)):
+    rows = filter_bookings(user, get_bookings(), get_customers())
+    booking = next((b for b in rows if b["id"] == booking_id), None)
+    if booking is None:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    return _calendar_response(extras.bookings_ics([booking], include_serviced=True), f"autointel-booking-{booking_id}.ics")
+
+
+@app.get("/customers/{customer_id}/rul")
+def api_vehicle_rul(customer_id: int, user: Dict[str, Any] = Depends(current_user)):
+    """Estimated days left before each sensor reaches its failure level, from the trend of the vehicle's readings."""
+    customer = _owned_customer_or_404(customer_id, user)
+    return extras.estimate_rul(customer["id"])
+
+
+@app.get("/customers/{customer_id}/cost-forecast")
+def api_cost_forecast(customer_id: int, months: int = 12, user: Dict[str, Any] = Depends(current_user)):
+    """Services this vehicle will need in the next months and what they will roughly cost (yours; admin: any)."""
+    customer = _owned_customer_or_404(customer_id, user)
+    return extras.cost_forecast(customer, months=months)
+
+
+@app.get("/reminders/whatsapp")
+def api_whatsapp_reminders(days: int = 2, user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: a ready-to-send WhatsApp link (wa.me, free) for every booking due in the next days."""
+    return {"items": extras.whatsapp_reminders(get_bookings(), get_customers(), days=max(0, min(days, 30)))}
+
+
+@app.post("/service-centers/{center_id}/manager")
+def api_create_center_manager(center_id: int, data: ManagerIn, user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: create a login for the person who runs this service centre."""
+    ok, msg = create_manager(center_id, data.username, data.email, data.password, data.full_name or "")
+    if not ok:
+        raise HTTPException(status_code=404 if msg == "Service centre not found." else 400, detail=msg)
+    return {"message": msg}
+
+
+@app.get("/service-centers/managers")
+def api_list_center_managers(user: Dict[str, Any] = Depends(admin_user)):
+    return list_managers()
+
+
+@app.get("/centre/me")
+def api_my_centre(user: Dict[str, Any] = Depends(current_user)):
+    """For a centre manager: their centre and its booking counts."""
+    if not is_center_manager(user):
+        raise HTTPException(status_code=403, detail="Service-centre manager access required.")
+    centre = get_center(user["center_id"])
+    if centre is None:
+        raise HTTPException(status_code=404, detail="Your service centre no longer exists.")
+    rows = filter_bookings(user, get_bookings(), [])
+    return {"center": centre, "bookings": len(rows),
+            "pending": sum(1 for b in rows if str(b.get("status") or "Booked").lower() != "serviced")}
+
+
+@app.get("/metrics")
+def api_metrics(token: str = "", authorization: Optional[str] = Header(default=None)):
+    """Prometheus-format metrics. Admin login, or ?token=<METRICS_TOKEN> when METRICS_TOKEN is set in .env."""
+    wanted = os.getenv("METRICS_TOKEN", "").strip()
+    allowed = bool(wanted) and hmac.compare_digest(token.encode(), wanted.encode())
+    if not allowed:
+        if not is_admin(current_user(authorization)):
+            raise HTTPException(status_code=403, detail="Administrator access required.")
+    bookings = get_bookings()
+    gauges = {
+        "autointel_customers_total": len(get_customers()),
+        "autointel_bookings_total": len(bookings),
+        "autointel_bookings_pending": sum(1 for b in bookings if str(b.get("status") or "Booked").lower() != "serviced"),
+        "autointel_service_centers_total": len(list_centers(include_inactive=True)),
+    }
+    return Response(content=metrics.render(gauges), media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
 # --------------------------------------------------

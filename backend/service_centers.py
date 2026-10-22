@@ -84,7 +84,7 @@ def to_dict(c: ServiceCenter) -> Dict[str, Any]:
     return {
         "id": c.id, "name": c.name, "city": c.city, "area": c.area or "", "address": c.address or place,
         "phone": c.phone or "", "brands": c.brands or "", "latitude": c.latitude, "longitude": c.longitude,
-        "active": bool(c.active), "map_url": map_url(c.latitude, c.longitude),
+        "active": bool(c.active), "capacity": int(c.capacity or 3), "map_url": map_url(c.latitude, c.longitude),
         "label": f"{c.name} - {place}",
     }
 
@@ -152,6 +152,14 @@ def list_centers(city: str = "", company: str = "", include_inactive: bool = Fal
     if company:
         want = company.strip().lower()
         rows = [r for r in rows if not r["brands"] or want in r["brands"].lower()]
+    try:
+        from backend.service_extras import center_ratings
+        ratings = center_ratings()
+    except Exception:       # ratings are a bonus: never let them break the list
+        ratings = {}
+    for r in rows:
+        avg, count = ratings.get(r["id"], (None, 0))
+        r["rating"], r["rating_count"] = avg, count
     return rows
 
 
@@ -166,7 +174,7 @@ def get_center(center_id: int) -> Optional[Dict[str, Any]]:
 
 def save_center(data: Dict[str, Any], center_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
     """Create (center_id None) or update a centre. Returns the saved centre, or None when the id does not exist."""
-    fields = ("name", "city", "area", "address", "phone", "brands", "latitude", "longitude", "active")
+    fields = ("name", "city", "area", "address", "phone", "brands", "latitude", "longitude", "active", "capacity")
     db = SessionLocal()
     try:
         if center_id is None:
@@ -197,7 +205,48 @@ def bookings_per_center() -> List[Dict[str, Any]]:
         for c in db.query(ServiceCenter).order_by(ServiceCenter.city, ServiceCenter.name).all():
             rows = db.query(Booking).filter(Booking.center_id == c.id).all()
             out.append({"center_id": c.id, "name": c.name, "city": c.city, "area": c.area or "", "active": bool(c.active),
+                        "capacity": int(c.capacity or 3),
                         "bookings": len(rows), "pending": sum(1 for b in rows if (b.status or "Booked") != "Serviced")})
         return out
+    finally:
+        db.close()
+
+
+# ---------------- centre managers (role "center_manager", one centre each) ----------------
+def create_manager(center_id: int, username: str, email: str, password: str, full_name: str = ""):
+    """(ok, message). Creates a login that can only see and service the bookings of this one centre."""
+    from backend.auth import register_user
+    from backend.models import User
+
+    if get_center(center_id) is None:
+        return False, "Service centre not found."
+    ok, msg = register_user(username, email, password, full_name, role="center_manager")
+    if not ok:
+        return False, str(msg)
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.username == username.strip()).first()
+        if user is None:
+            return False, "The account could not be found after it was created."
+        user.role = "center_manager"
+        user.center_id = center_id
+        db.commit()
+        return True, "Manager account created."
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def list_managers() -> List[Dict[str, Any]]:
+    from backend.models import User
+
+    db = SessionLocal()
+    try:
+        names = {c.id: c.name for c in db.query(ServiceCenter).all()}
+        return [{"username": u.username, "full_name": u.full_name or "", "email": u.email or "", "center_id": u.center_id,
+                 "center_name": names.get(u.center_id, "")}
+                for u in db.query(User).filter(User.role == "center_manager").order_by(User.username).all()]
     finally:
         db.close()

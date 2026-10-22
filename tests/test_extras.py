@@ -548,3 +548,13 @@ def test_sample_centres_cover_many_cities_and_topping_up_adds_only_missing_ones(
     assert len({c for c, *_ in _SAMPLE}) >= 60
     assert len(list_centers(include_inactive=True)) >= len(_SAMPLE)
     assert seed_default_centers() == 0  # nothing missing, nothing duplicated
+
+
+def test_detect_script_language_picks_the_speech_language_from_the_writing_system():
+    from frontend.i18n import detect_script_language
+    assert detect_script_language("బ్యాటరీ ఎలా ఉంది?") == "te-IN"
+    assert detect_script_language("मेरी गाड़ी की बैटरी कैसी है") == "hi-IN"
+    assert detect_script_language("எனது பேட்டரி") == "ta-IN"
+    assert detect_script_language("バッテリーの状態") == "ja-JP"
+    assert detect_script_language("How is my battery?") == ""     # Latin letters: keep the sidebar language
+    assert detect_script_language("") == "" and detect_script_language(None) == ""
