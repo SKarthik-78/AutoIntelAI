@@ -261,6 +261,61 @@ def send_due_reminders(
     return {"due": len(due), "reminded": reminded, "emails_sent": emails_ok, "details": details}
 
 
+def next_service_date(booking: Dict[str, Any], customer: Optional[Dict[str, Any]], today: Optional[date] = None) -> Tuple[date, str]:
+    """When this vehicle is next due: the service's km OR month interval, whichever comes first (like the cost forecast)."""
+    today = today or date.today()
+    km, mo = _SERVICE_CYCLE.get(str(booking.get("service_type") or ""), _SERVICE_CYCLE["General service"])
+    mileage, age = _num((customer or {}).get("mileage")), _num((customer or {}).get("vehicle_age"))
+    kmpm = mileage / (age * 12) if mileage > 0 and age > 0 else 1000.0
+    kmpm = max(300.0, min(4000.0, kmpm))
+    months = max(1, min(mo, math.ceil(km / kmpm)))
+    return today + timedelta(days=round(months * 30.44)), f"{km:,} km or {mo} months, whichever is first"
+
+
+def service_done_text(booking: Dict[str, Any], customer: Optional[Dict[str, Any]], today: Optional[date] = None) -> str:
+    """The "your vehicle is ready" message: what was done, the bill, the next service date."""
+    name = str((customer or {}).get("customer_name") or booking.get("customer_name") or "").strip()
+    vehicle = booking.get("vehicle_model") or "your vehicle"
+    lines = [f"Hello{(' ' + name) if name else ''}, your {vehicle} has been serviced and is ready for pickup.",
+             f"Service: {booking.get('service_type', 'Service')} (booking #{booking.get('id')}) at {_where_text(booking)}."]
+    if any(booking.get(k) for k in ("labour_charge", "parts_charge")):
+        lines.append(f"Bill: Rs {bill_total(booking):,.2f} including GST. You can download the invoice from your AutoIntel AI account.")
+    due, rule = next_service_date(booking, customer, today)
+    lines.append(f"Next service due around {due.strftime('%d %B %Y')} ({rule}).")
+    lines.append("Thank you - AutoIntel AI")
+    return " ".join(lines)
+
+
+def send_service_done(
+    booking: Dict[str, Any], customers: List[Dict[str, Any]], send: Callable[..., Tuple[bool, str]],
+    create_note: Callable[[int, str], Any], recipients: Callable[[Dict[str, Any]], List[str]],
+    today: Optional[date] = None,
+) -> Dict[str, Any]:
+    """In-app notification + e-mail + a ready WhatsApp link once a booking is marked Serviced. Never raises."""
+    out: Dict[str, Any] = {"text": "", "notified": False, "emails": [], "whatsapp": ""}
+    try:
+        cust = match_customer(booking, customers)
+        text = service_done_text(booking, cust, today)
+        out["text"] = text
+        out["whatsapp"] = whatsapp_link(booking.get("phone") or (cust or {}).get("phone"), text)
+        if cust is None:
+            return out
+        try:
+            create_note(int(cust["id"]), text)
+            out["notified"] = True
+        except Exception as exc:
+            out["problem"] = f"in-app notification failed: {exc}"
+        for to in recipients(cust):
+            try:
+                ok, why = send(to_email=to, subject=f"AutoIntel AI - your vehicle is ready (booking #{booking.get('id')})", message=text)
+            except Exception as exc:
+                ok, why = False, str(exc)
+            out["emails"].append({"to": to, "sent": bool(ok), "reason": why})
+    except Exception as exc:
+        out["problem"] = f"could not notify: {exc}"
+    return out
+
+
 def send_booking_confirmation(
     booking: Dict[str, Any], customers: List[Dict[str, Any]], send: Callable[..., Tuple[bool, str]],
     recipients: Callable[[Dict[str, Any]], List[str]],
@@ -586,7 +641,7 @@ def estimate_rul(customer_id: int, min_readings: int = 3, min_span_hours: float 
         db.close()
     rows = [r for r in reversed(rows) if r.created_at is not None]
     out: Dict[str, Any] = {"customer_id": customer_id, "readings": len(rows), "metrics": {}, "soonest": None,
-                           "method": "Straight-line trend of the sensor readings. An estimate to plan maintenance, not a guarantee."}
+                           "method": "Straight-line trend of the sensor readings, with a 90% range (earliest to latest day) from the fit. An estimate to plan maintenance, not a guarantee."}
     if len(rows) < min_readings:
         out["note"] = f"Not enough readings yet ({len(rows)} of {min_readings} needed)."
         return out
@@ -605,6 +660,18 @@ def estimate_rul(customer_id: int, min_readings: int = 3, min_span_hours: float 
         if float(x.max() - x.min()) <= 0:
             continue
         slope, intercept = np.polyfit(x, y, 1)
+        # 90% range of the slope (standard error of the fit): the fast end gives the earliest day, the slow end the latest
+        slope_fast = slope_slow = float(slope)
+        r2 = None
+        try:
+            from scipy import stats
+            fit = stats.linregress(x, y)
+            if len(x) > 2 and np.isfinite(fit.stderr):
+                half = float(stats.t.ppf(0.95, len(x) - 2) * fit.stderr)
+                slope_fast, slope_slow = (float(slope) + half * worse, float(slope) - half * worse)
+            r2 = float(fit.rvalue ** 2) if np.isfinite(fit.rvalue) else None
+        except Exception:
+            pass
         current = float(slope * x.max() + intercept)          # the fitted value now (smooths out one noisy reading)
         beyond = (current - limit) * worse >= 0
         moving_worse = slope * worse > 1e-9
@@ -615,8 +682,18 @@ def estimate_rul(customer_id: int, min_readings: int = 3, min_span_hours: float 
         else:
             days = min(_RUL_MAX_DAYS, max(0.0, (limit - current) / slope))
             state = "getting worse"
+        def days_at(rate: float) -> Optional[float]:
+            if beyond:
+                return 0.0
+            if rate * worse <= 1e-9:
+                return None                       # at this end of the range the reading would never get there
+            return round(min(_RUL_MAX_DAYS, max(0.0, (limit - current) / rate)), 1)
+
         out["metrics"][name] = {"current": round(current, 1), "limit": limit, "change_per_day": round(float(slope), 3),
-                                "days_left": None if days is None else round(days, 1), "state": state}
+                                "days_left": None if days is None else round(days, 1), "state": state,
+                                "days_left_earliest": days_at(slope_fast) if days is not None else None,
+                                "days_left_latest": days_at(slope_slow) if days is not None else None,
+                                "fit_quality": None if r2 is None else round(r2, 2)}
     dated = [(m["days_left"], n) for n, m in out["metrics"].items() if m["days_left"] is not None]
     if dated:
         days, name = min(dated)

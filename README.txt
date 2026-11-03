@@ -1,5 +1,6 @@
-DESKTOP BOOKING + GOOGLE SIGN-IN GUIDE
-1. Close the desktop app, API and Streamlit.
+EXPLAINABLE AI + WHAT-IF SIMULATOR
+1. Stop the API and Streamlit.
 2. Run apply_update.bat.
-3. Follow docs\GOOGLE_LOGIN_SETUP.txt (your own Google Cloud credentials; never share your password).
-4. Test: .\venv\Scripts\python.exe -m pytest -q  (160 tests should pass)
+3. Restart both.
+4. Open a vehicle: Service Booking > Vehicle history > "Why this risk? - What-if simulator".
+5. Test: .\venv\Scripts\python.exe -m pytest -q  (166 tests should pass)

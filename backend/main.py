@@ -92,7 +92,7 @@ from backend.customer import (
     update_customer,
 )
 from backend.database import init_db
-from backend.prediction import predict_vehicle_risk
+from backend.prediction import explain_prediction, predict_vehicle_risk
 from backend.report import generate_report
 from backend.security import create_token, verify_token
 from backend.utils import validate_email, validate_phone
@@ -530,6 +530,21 @@ def api_predict(data: PredictRequest):
     return predict_vehicle_risk(data.model_dump())
 
 
+@app.post("/predict/explain")
+def api_predict_explain(data: PredictRequest, user: Dict[str, Any] = Depends(current_user)):
+    """The prediction and how much each reading drives the risk (Shapley values) - also used by the what-if simulator."""
+    return explain_prediction(data.model_dump())
+
+
+@app.get("/customers/{customer_id}/explain")
+def api_customer_explain(customer_id: int, user: Dict[str, Any] = Depends(current_user)):
+    """Why this vehicle has its risk level (yours; admin: any)."""
+    c = _owned_customer_or_404(customer_id, user)
+    keys = ("company", "vehicle_model", "vehicle_age", "mileage", "battery_health", "engine_temperature",
+            "tire_pressure", "brake_wear", "fuel_efficiency", "service_history")
+    return explain_prediction({k: c.get(k) for k in keys})
+
+
 @app.post("/chat")
 def api_chat(data: ChatRequest):
     answer = ask_llm(data.question)
@@ -733,10 +748,20 @@ def api_update_booking_status(
         if booking_id not in mine:
             raise HTTPException(status_code=404, detail="Booking not found")      # not theirs: same answer as "missing"
     bill = data.model_dump(exclude={"status"}, exclude_none=True) if data.status == "Serviced" else None
+    before = next((b for b in get_bookings() if b["id"] == booking_id), None)
     booking = update_booking_status(booking_id, data.status, bill)
     if booking is None:
         raise HTTPException(status_code=404, detail="Booking not found")
-    return {"message": f"Booking marked {booking['status']}", "booking": booking}
+    out: Dict[str, Any] = {"message": f"Booking marked {booking['status']}", "booking": booking}
+    # tell the customer once, when the booking turns from pending into Serviced (editing the bill later does not resend)
+    if booking["status"] == "Serviced" and before is not None and str(before.get("status", "")).lower() != "serviced":
+        try:
+            centre = get_center(booking["center_id"]) if booking.get("center_id") else None
+            shown = {**booking, "center_name": (centre or {}).get("name", ""), "center_address": (centre or {}).get("address", "")}
+            out["customer_notice"] = extras.send_service_done(shown, get_customers(), send_email_detailed, create_notification, email_recipients)
+        except Exception as exc:   # the booking is already saved; a notice problem must never undo it
+            out["customer_notice"] = {"notified": False, "problem": f"could not notify: {exc}"}
+    return out
 
 
 @app.get("/bookings/export.csv")
@@ -1193,6 +1218,24 @@ def api_download_report(filename: str, user: Dict[str, Any] = Depends(current_us
 # --------------------------------------------------
 # MLOps: re-train the prediction model (admin only)
 # --------------------------------------------------
+@app.get("/model/drift")
+async def api_model_drift(user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: have the vehicles in use drifted away from the data the model was trained on? (PSI + KS test)"""
+    from backend import drift
+    return await run_in_threadpool(drift.drift_report)
+
+
+@app.get("/model/comparison")
+def api_model_comparison(user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: the last model-comparison table (made by  python tools/compare_models.py)."""
+    import json
+    from backend import retrain
+    f = retrain.ROOT / "reports" / "model_comparison.json"
+    if not f.exists():
+        return {"available": False, "note": "No comparison yet. Run  python tools\\compare_models.py  once."}
+    return {"available": True, **json.loads(f.read_text(encoding="utf-8"))}
+
+
 @app.post("/model/retrain")
 async def api_retrain_model(apply: bool = False, user: Dict[str, Any] = Depends(admin_user)):
     """Train on the dataset + labelled database rows. Dry run unless ?apply=true; a better model is

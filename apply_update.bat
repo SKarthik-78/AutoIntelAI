@@ -1,11 +1,13 @@
 @echo off
-setlocal
-set "DEST=C:\AutoIntelAI"
-if not "%~1"=="" set "DEST=%~1"
-if not exist "%DEST%\backend" (echo Project not found at %DEST% & pause & exit /b 1)
-set "SRC=%~dp0files"
-for %%D in (frontend tests) do xcopy /Y /Q "%SRC%\%%D\*.py" "%DEST%\%%D\" >nul
-if not exist "%DEST%\docs" mkdir "%DEST%\docs"
-xcopy /Y /Q "%SRC%\docs\*" "%DEST%\docs\" >nul
-echo Update applied to %DEST%. Read docs\GOOGLE_LOGIN_SETUP.txt for Google sign-in.
+set DEST=C:\AutoIntelAI
+if not exist "%DEST%\backend" (echo %DEST% not found - edit DEST in this file & pause & exit /b 1)
+if not exist "%DEST%\tools" mkdir "%DEST%\tools"
+if not exist "%DEST%\reports" mkdir "%DEST%\reports"
+copy /Y backend\*.py "%DEST%\backend\"
+copy /Y frontend\*.py "%DEST%\frontend\"
+copy /Y tests\*.py "%DEST%\tests\"
+copy /Y tools\*.py "%DEST%\tools\"
+copy /Y reports\* "%DEST%\reports\"
+copy /Y README.md "%DEST%\"
+echo Done. Restart the API and the dashboard.
 pause

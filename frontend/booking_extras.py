@@ -267,6 +267,7 @@ def history_tab(vehicles: List[Dict[str, Any]]) -> None:
             st.markdown(f"{mark} **{b.get('booking_date', '')}** · {b.get('service_type', '')}{where} · {state}{amount}")
     rul_box(v["id"])
     forecast_box(v["id"])
+    whatif_box(v)
     readings = h.get("readings") or []
     if len(readings) >= 2:
         st.markdown("##### Condition over time")
@@ -357,6 +358,16 @@ def calendar_panel() -> None:
                    "Each booking gets a reminder one day before.")
 
 
+def _range_text(m: Dict[str, Any]) -> str:
+    """'earliest - latest' days from the fit's 90% range ('-' when there is no range)."""
+    lo, hi = m.get("days_left_earliest"), m.get("days_left_latest")
+    if m.get("days_left") is None or lo is None:
+        return "-"
+    if m["days_left"] == 0:
+        return "now"
+    return f"{lo:g} - {hi:g}" if hi is not None else f"{lo:g} or more"
+
+
 def rul_box(customer_id: Any) -> None:
     ok, data = api_get(f"/customers/{customer_id}/rul")
     if not ok:
@@ -372,7 +383,8 @@ def rul_box(customer_id: Any) -> None:
         left = m["days_left"]
         rows.append({"Part": names.get(key, key), "Now (fitted)": m["current"], "Limit": m["limit"],
                      "Change per day": m["change_per_day"],
-                     "Days left": "-" if left is None else ("now" if left == 0 else f"{left:g}"), "Trend": m["state"].capitalize()})
+                     "Days left": "-" if left is None else ("now" if left == 0 else f"{left:g}"),
+                     "Range (days)": _range_text(m), "Trend": m["state"].capitalize()})
     if rows:
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     soon = data.get("soonest")
@@ -397,6 +409,59 @@ def forecast_box(customer_id: Any) -> None:
         st.dataframe(pd.DataFrame([{"Month": r["label"], "Services": ", ".join(r["services"]), "Estimated cost": inr(r["cost"])}
                                    for r in f["plan"]]), hide_index=True, width="stretch")
     st.caption(f.get("note", ""))
+
+
+def whatif_box(v: Dict[str, Any]) -> None:
+    """Explainable AI: which readings drive this vehicle's risk, and a what-if simulator with sliders."""
+    keys = ("company", "vehicle_model", "vehicle_age", "mileage", "battery_health", "engine_temperature",
+            "tire_pressure", "brake_wear", "fuel_efficiency", "service_history")
+    base = {k: v.get(k) for k in keys}
+    base["company"], base["vehicle_model"] = str(base["company"] or ""), str(base["vehicle_model"] or "")
+    base["service_history"] = str(base["service_history"] or "")
+    with st.expander("🔬 Why this risk? · What-if simulator"):
+        vid = v.get("id")
+
+        def num(name: str, default: float) -> float:
+            try:
+                return float(base.get(name))
+            except (TypeError, ValueError):
+                return default
+
+        st.caption("Move the sliders to see how the AI's answer would change if the vehicle's condition changed. "
+                   "Nothing is saved.")
+        c1, c2 = st.columns(2)
+        battery = c1.slider("Battery health (%)", 0, 100, int(min(100, max(0, num("battery_health", 80)))), key=f"wi_bat_{vid}")
+        brake = c1.slider("Brake wear (%)", 0, 100, int(min(100, max(0, num("brake_wear", 20)))), key=f"wi_brk_{vid}")
+        engine = c2.slider("Engine temperature (°C)", 60, 140, int(min(140, max(60, num("engine_temperature", 90)))), key=f"wi_eng_{vid}")
+        tyre = c2.slider("Tyre pressure (PSI)", 15, 45, int(min(45, max(15, num("tire_pressure", 32)))), key=f"wi_tyr_{vid}")
+        mileage = c1.slider("Mileage (km)", 0, 300000, int(min(300000, max(0, num("mileage", 20000)))), step=1000, key=f"wi_mil_{vid}")
+        age = c2.slider("Vehicle age (years)", 0, 20, int(min(20, max(0, num("vehicle_age", 3)))), key=f"wi_age_{vid}")
+        body = dict(base, battery_health=battery, brake_wear=brake, engine_temperature=engine, tire_pressure=tyre,
+                    mileage=mileage, vehicle_age=age, fuel_efficiency=num("fuel_efficiency", 12))
+        ok, now = api_post("/predict/explain", body)
+        was_key = f"wi_was_{vid}"
+        if was_key not in st.session_state:      # the vehicle's real answer: asked once, not at every slider move
+            st.session_state[was_key] = api_post(
+                "/predict/explain", dict(base, fuel_efficiency=num("fuel_efficiency", 12), vehicle_age=int(num("vehicle_age", 3))))
+        ok0, was = st.session_state[was_key]
+        if not ok or not isinstance(now, dict):
+            st.info(f"The simulator could not run: {now}")
+            return
+        icon = {"Low": "🟢", "Medium": "🟠", "High": "🔴"}.get(now.get("risk_level"), "⚪")
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Risk with these values", f"{icon} {now.get('risk_level', '-')}",
+                  delta=None if not ok0 or was.get("risk_level") == now.get("risk_level") else f"was {was.get('risk_level')}",
+                  delta_color="off")
+        m2.metric("Risk score", f"{now.get('risk_score', 0) * 100:.0f} / 100")
+        m3.metric("Likely issue", now.get("predicted_issue", "-"))
+        st.write(f"**Recommended action:** {now.get('recommended_action', '-')}")
+        rows = [{"Reading": e["label"], "Share of the risk (%)": e["share"]} for e in now.get("effects", []) if e["share"] > 0]
+        if rows:
+            st.markdown("**What pushes the risk up**")
+            st.bar_chart(pd.DataFrame(rows).set_index("Reading"), horizontal=True, height=40 + 38 * len(rows))
+        else:
+            st.success("No reading is pushing the risk up - this vehicle looks healthy.")
+        st.caption(now.get("method", ""))
 
 
 def managers_panel(centers: List[Dict[str, Any]]) -> None:
@@ -429,3 +494,47 @@ def managers_panel(centers: List[Dict[str, Any]]) -> None:
                     st.success(f"Created. {username.strip()} can now sign in and will see only the bookings of {labels[pick]['name']}.")
                 else:
                     st.error(f"Could not create it: {out}")
+
+
+# ---------------------------------------------------------------- model health (admin) ----
+_DRIFT_ICON = {"stable": "🟢 stable", "watch": "🟡 watch", "drift": "🔴 drift", "unknown": "⚪ unknown"}
+
+
+def mlops_panel() -> None:
+    """Admin only: has the data changed since the model was trained, which model is best, and a re-training preview."""
+    with st.expander("🧠 Model health: drift, comparison and re-training", expanded=False):
+        ok, d = api_get("/model/drift", timeout=20)
+        if not ok or not isinstance(d, dict):
+            st.caption("Model health is not available right now.")
+            return
+        st.markdown(f"**Data drift:** {_DRIFT_ICON.get(d.get('status'), d.get('status'))}")
+        st.caption(d.get("note") or d.get("advice") or "")
+        if d.get("features"):
+            st.caption(f"Training data ({d.get('reference_rows')} rows) vs vehicles now in the system ({d.get('current_rows')} rows). "
+                       "PSI below 0.10 is stable, 0.10-0.25 worth watching, above 0.25 has drifted.")
+            st.dataframe(pd.DataFrame([{"Reading": f["feature"], "PSI": f["psi"], "Status": _DRIFT_ICON.get(f["status"], f["status"]),
+                                        "Training mean": f.get("reference_mean"), "Now mean": f.get("current_mean")}
+                                       for f in d["features"]]), hide_index=True, width="stretch")
+        mix = d.get("risk_mix")
+        if mix:
+            pct = lambda m: ", ".join(f"{k} {v:.0%}" for k, v in m.items())  # noqa: E731
+            st.caption(f"Risk-level mix: PSI {mix['psi']} ({mix['status']}). Training: {pct(mix['reference'])} → now: {pct(mix['current'])}.")
+        if d.get("retrain_recommended"):
+            st.warning("Re-training is recommended.")
+        if st.button("Preview re-training (changes nothing)", key="mlops_preview", icon=":material/model_training:"):
+            ok2, rep = api_post("/model/retrain", {}, timeout=180)
+            if ok2 and isinstance(rep, dict):
+                cand, cur = rep.get("candidate") or {}, rep.get("current_accuracy")
+                st.info(f"{rep.get('status')}. New model accuracy {cand.get('accuracy', '-')} vs current {cur if cur is not None else '-'} "
+                        f"on {rep.get('rows')} rows. Nothing was applied.")
+            else:
+                st.error(f"Could not preview re-training: {rep}")
+        ok3, c = api_get("/model/comparison")
+        st.markdown("**Model comparison**")
+        if ok3 and isinstance(c, dict) and c.get("available"):
+            st.caption(f"{c.get('folds')}-fold cross-validation on {c.get('rows')} rows - best: {c.get('best')}.")
+            cmp_df = pd.DataFrame(c["table"])[["model", "accuracy", "precision_macro", "recall_macro", "f1_macro"]]
+            cmp_df.columns = ["Model", "Accuracy", "Precision", "Recall", "F1 (macro)"]
+            st.dataframe(cmp_df.round(3).astype(object).where(cmp_df.notna(), "-"), hide_index=True, width="stretch")
+        else:
+            st.caption((c or {}).get("note", "Not run yet.") if isinstance(c, dict) else "Not run yet.")

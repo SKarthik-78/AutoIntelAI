@@ -131,59 +131,65 @@ def _issue_from_readings(data: Dict[str, Any], risk: str) -> str:
     return issue if score > 0 else "Vehicle maintenance required"
 
 
+def _build_frame(data: Dict[str, Any]) -> pd.DataFrame:
+    """The one-row, encoded table the model expects (raises ValueError for a category the model has never seen)."""
+    if hasattr(model, "feature_names_in_"):
+        feature_columns = list(model.feature_names_in_)
+    else:
+        feature_columns = [
+            "Vehicle Age (Years)",
+            "Mileage (km)",
+            "Battery Health (%)",
+            "Engine Temperature (°C)",
+            "Tire Pressure (PSI)",
+            "Brake Wear (%)",
+            "Fuel Efficiency (km/L)",
+        ]
+
+    input_data: Dict[str, Any] = {}
+
+    for api_name, dataset_name in FEATURE_MAP.items():
+        if dataset_name in feature_columns:
+            input_data[dataset_name] = data.get(api_name, 0)
+
+    for column in feature_columns:
+        if column not in input_data:
+            if column in data:
+                input_data[column] = data[column]
+            elif column == "Predicted Issue":
+                input_data[column] = "Unknown"
+            elif column == "Recommended Action":
+                input_data[column] = "Regular maintenance"
+            else:
+                input_data[column] = 0
+
+    df = pd.DataFrame([input_data], columns=feature_columns)
+
+    for column, encoder in label_encoders.items():
+        if column not in df.columns:
+            continue
+
+        df[column] = df[column].astype(str)
+
+        try:
+            df[column] = encoder.transform(df[column])
+        except Exception:
+            # Unseen category: don't silently substitute the first known
+            # class (that produces a confident but arbitrary answer).
+            # Raise so the caller gets the rule-based fallback plus a
+            # `model_error` explaining why.
+            raise ValueError(
+                f"Unseen value {df[column].iloc[0]!r} for '{column}'"
+            )
+    return df
+
+
 def predict_vehicle(data: Dict[str, Any]) -> Dict[str, Any]:
     if model is None:
         return _fallback_prediction(data)
 
     try:
-        if hasattr(model, "feature_names_in_"):
-            feature_columns = list(model.feature_names_in_)
-        else:
-            feature_columns = [
-                "Vehicle Age (Years)",
-                "Mileage (km)",
-                "Battery Health (%)",
-                "Engine Temperature (°C)",
-                "Tire Pressure (PSI)",
-                "Brake Wear (%)",
-                "Fuel Efficiency (km/L)",
-            ]
-
-        input_data: Dict[str, Any] = {}
-
-        for api_name, dataset_name in FEATURE_MAP.items():
-            if dataset_name in feature_columns:
-                input_data[dataset_name] = data.get(api_name, 0)
-
-        for column in feature_columns:
-            if column not in input_data:
-                if column in data:
-                    input_data[column] = data[column]
-                elif column == "Predicted Issue":
-                    input_data[column] = "Unknown"
-                elif column == "Recommended Action":
-                    input_data[column] = "Regular maintenance"
-                else:
-                    input_data[column] = 0
-
-        df = pd.DataFrame([input_data], columns=feature_columns)
-
-        for column, encoder in label_encoders.items():
-            if column not in df.columns:
-                continue
-
-            df[column] = df[column].astype(str)
-
-            try:
-                df[column] = encoder.transform(df[column])
-            except Exception:
-                # Unseen category: don't silently substitute the first known
-                # class (that produces a confident but arbitrary answer).
-                # Raise so the caller gets the rule-based fallback plus a
-                # `model_error` explaining why.
-                raise ValueError(
-                    f"Unseen value {df[column].iloc[0]!r} for '{column}'"
-                )
+        df = _build_frame(data)
 
         prediction = model.predict(df)[0]
 
@@ -243,3 +249,103 @@ def predict_vehicle(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def predict_vehicle_risk(data: Dict[str, Any]) -> Dict[str, Any]:
     return predict_vehicle(data)
+
+
+# ==========================================================
+# Explainable AI: why is this vehicle at this risk? (what-if friendly)
+# ==========================================================
+_RISK_WEIGHT = {"Low": 0.0, "Medium": 0.5, "High": 1.0}
+
+
+def risk_scores(rows: list) -> list:
+    """risk_score for many readings at once (one model call - this is what keeps the explanation fast)."""
+    def rules(d: Dict[str, Any]) -> float:
+        return _RISK_WEIGHT.get(_fallback_prediction(d)["risk_level"], 0.5)
+
+    if not rows:
+        return []
+    if model is None or not hasattr(model, "predict_proba"):
+        return [rules(d) for d in rows]
+    try:
+        frame = pd.concat([_build_frame(d) for d in rows], ignore_index=True)
+        probabilities = model.predict_proba(frame)
+        classes = list(model.classes_)
+        if target_encoder is not None:
+            classes = list(target_encoder.inverse_transform(classes))
+        names = [str(c) for c in classes]
+        if set(names) & set(_RISK_WEIGHT):
+            weights = [_RISK_WEIGHT.get(n, 0.5) for n in names]
+            return [float(sum(p * w for p, w in zip(row, weights))) for row in probabilities]
+        if "Normal" in names:
+            i = names.index("Normal")
+            return [float(1.0 - row[i]) for row in probabilities]
+    except Exception:
+        pass
+    return [rules(d) for d in rows]
+
+
+def risk_score(data: Dict[str, Any]) -> float:
+    """0 (healthy) .. 1 (high risk). With the trained model: the probability-weighted risk (a model trained on risk levels)
+    or 1 - P("Normal") (a model trained on issue names). Without a model (or on any problem): the rule-based level."""
+    return risk_scores([data])[0]
+
+
+# the reading, a nice label, and the value of a healthy vehicle that is put in its place to measure its effect
+EXPLAIN_FEATURES = (
+    ("battery_health", "Battery health", 95.0),
+    ("brake_wear", "Brake wear", 10.0),
+    ("engine_temperature", "Engine temperature", 90.0),
+    ("tire_pressure", "Tyre pressure", 32.0),
+    ("vehicle_age", "Vehicle age", 1.0),
+    ("mileage", "Mileage", 10000.0),
+)
+
+
+def explain_prediction(data: Dict[str, Any]) -> Dict[str, Any]:
+    """The prediction plus how much each reading pushes the risk up. Method: Shapley values against a healthy vehicle -
+    every combination of "this reading as it is / replaced by a healthy value" is scored and each reading gets its fair
+    share of the change between the healthy vehicle and this one. Effects add up exactly to (risk score - healthy
+    score), and two readings that each cause the same alarm share the blame instead of both showing zero.
+    `share` is the effect as a percentage of all positive effects."""
+    from itertools import combinations
+    from math import factorial
+
+    base = predict_vehicle(data)
+    feats = [f for f in EXPLAIN_FEATURES if data.get(f[0]) not in (None, "")]
+    n = len(feats)
+    subsets = [frozenset(c) for size in range(n + 1) for c in combinations(range(n), size)]
+
+    def row_for(actual: frozenset) -> Dict[str, Any]:
+        row = dict(data)
+        for i, (key, _label, healthy) in enumerate(feats):
+            if i not in actual:
+                row[key] = healthy
+        return row
+
+    cache: Dict[frozenset, float] = dict(zip(subsets, risk_scores([row_for(x) for x in subsets])))
+
+    def value(actual: frozenset) -> float:
+        return cache[actual]
+
+    score = value(frozenset(range(n))) if n else risk_score(data)
+    healthy_score = value(frozenset()) if n else score
+    effects = []
+    for i, (key, label, healthy) in enumerate(feats):
+        others = [j for j in range(n) if j != i]
+        phi = 0.0
+        for size in range(n):
+            weight = factorial(size) * factorial(n - size - 1) / factorial(n)
+            for subset in combinations(others, size):
+                s_set = frozenset(subset)
+                phi += weight * (value(s_set | {i}) - value(s_set))
+        effects.append({"feature": key, "label": label, "value": data.get(key), "healthy_value": healthy, "effect": round(phi, 4)})
+    positive = sum(e["effect"] for e in effects if e["effect"] > 0)
+    for e in effects:
+        e["share"] = round(100.0 * e["effect"] / positive, 1) if positive > 0 and e["effect"] > 0 else 0.0
+    effects.sort(key=lambda e: e["effect"], reverse=True)
+    return {
+        **base, "risk_score": round(score, 4), "healthy_score": round(healthy_score, 4), "effects": effects,
+        "main_factor": effects[0]["label"] if effects and effects[0]["effect"] > 0 else None,
+        "method": ("Shapley values: every reading is tried as it is and as the value of a healthy vehicle, and each gets its "
+                   "fair share of the change in the risk score. A guide to what drives the prediction, not a proof of cause."),
+    }

@@ -2758,6 +2758,9 @@ def page_analytics(customers: List[Dict[str, Any]]) -> None:
         elif not plot_df.empty:
             st.scatter_chart(plot_df, x="battery_health", y="brake_wear")
 
+    if is_admin() and bx is not None and hasattr(bx, "mlops_panel"):
+        bx.mlops_panel()
+
 
 # ==========================================================
 # Service booking
@@ -2896,6 +2899,12 @@ def set_booking_status(booking_id: Any, status: str, bill: Optional[Dict[str, An
             f"{API_URL}/bookings/{booking_id}/status", json=payload, headers=_api_headers(), timeout=8,
         )
         if res.status_code == 200:
+            try:
+                notice = res.json().get("customer_notice")
+            except ValueError:
+                notice = None
+            if notice:
+                st.session_state["_service_notice"] = notice      # shown on the Bookings page after the rerun
             return True, ""
         if res.status_code == 422:
             return False, "please check the amounts - no negative numbers, and the discount can't be more than labour + parts."
@@ -3564,6 +3573,15 @@ def page_bookings(customers: List[Dict[str, Any]]) -> None:
     flash = st.session_state.pop("_booking_flash", None)
     if flash:
         st.success(flash, icon="\u2705")
+    notice = st.session_state.pop("_service_notice", None)
+    if notice and is_admin():
+        sent = [e["to"] for e in notice.get("emails", []) if e.get("sent")]
+        how = ["in-app notice saved"] if notice.get("notified") else []
+        if sent:
+            how.append("e-mailed " + ", ".join(sent))
+        st.success("Customer informed: " + ("; ".join(how) if how else "no automatic message could be delivered") + ".", icon="\U0001f514")
+        if notice.get("whatsapp"):
+            st.link_button("Also send on WhatsApp", notice["whatsapp"], icon=":material/chat:")
     if bx is not None:
         try:
             bx.reminders_panel(is_admin())

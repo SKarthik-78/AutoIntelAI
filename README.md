@@ -9,6 +9,11 @@ Predictive vehicle-maintenance platform: FastAPI backend + Streamlit dashboard (
   cost estimate, confirmation e-mail, calendar (.ics) download, reminders (manual button, or automatic with `REMINDER_AUTO=1`).
 * **Free WhatsApp reminder links** (wa.me) for the admin - the free replacement for paid SMS.
 * **Vehicle history**, remaining-life estimate from sensor trends, and a **12-month maintenance plan with cost**.
+* **Explainable AI and what-if simulator**: which readings drive a vehicle's risk (Shapley values), and sliders to see how the risk would change.
+* **Service-completed notice**: when a booking is marked Serviced the customer gets an in-app notice and an e-mail (what was done, the bill, the next service date) once, and the admin gets a ready WhatsApp button.
+* **Failure forecast with a range**: days left per reading shown as a best estimate plus an earliest-to-latest range (90% interval of the trend).
+* **Model health (admin)**: data-drift monitor (PSI + KS test, training data vs. vehicles now in the system), re-training preview, and a model comparison table.
+  Run `python tools\compare_models.py` once to create `reports/model_comparison.*` (8+ classifiers, 5-fold cross-validation, two baselines).
 * **Alerts**: in-app + e-mail. **Reports**: PDF health report, bills with GST, CSV export/import of bookings and centres.
 * **AI assistant** that answers in the language the question is written in (needs Ollama or a Gemini/OpenAI key; the offline fallback is English).
 * **Live telemetry** (WebSocket), Prometheus `/metrics`, `/api/v1/...` alias.
