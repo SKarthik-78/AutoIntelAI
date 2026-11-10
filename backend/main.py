@@ -66,10 +66,10 @@ from backend.auth import (
 )
 from backend.booking import BOOKING_STATUSES, SlotFullError, book_service, get_bookings, update_booking_status
 from backend.chatbot import ask_llm
-from backend import metrics, scheduler, service_extras as extras
+from backend import metrics, scheduler, service_extras as extras, weekly_alerts
 from backend.service_centers import bookings_per_center, create_manager, get_center, list_centers, list_managers, save_center
 from backend.email_service import send_email_detailed
-from backend.feedback import add_feedback, get_feedback
+from backend.feedback import add_feedback, feedback_summary, get_feedback
 from backend.notify_targets import (
     build_email,
     build_email_html,
@@ -104,10 +104,12 @@ from backend.utils import validate_email, validate_phone
 async def _lifespan(_app: FastAPI):
     """Start the automatic reminder loop with the API (it does nothing unless REMINDER_AUTO=1) and stop it with the API."""
     scheduler.start(_send_reminders_now)
+    weekly_alerts.start(_send_weekly_now)          # does nothing unless WEEKLY_ALERT_AUTO=1
     try:
         yield
     finally:
         scheduler.stop()
+        weekly_alerts.stop()
 
 
 app = FastAPI(
@@ -797,6 +799,24 @@ def api_send_reminders(user: Dict[str, Any] = Depends(admin_user)):
     return scheduler.run_locked(_send_reminders_now)
 
 
+def _send_weekly_now() -> Dict[str, Any]:
+    """One weekly-alert run (admin button AND the automatic weekly loop)."""
+    return weekly_alerts.send_weekly_alerts(get_customers(), get_bookings(), get_all_notifications(50000),
+                                            send_email_detailed, create_notification, email_recipients)
+
+
+@app.get("/alerts/weekly/status")
+def api_weekly_status(user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: is the weekly alert on (WEEKLY_ALERT_AUTO=1), settings, last run, who is due, and a sample message."""
+    return {**weekly_alerts.status(), **weekly_alerts.preview(get_customers(), get_bookings(), get_all_notifications(50000))}
+
+
+@app.post("/alerts/weekly/send")
+def api_weekly_send(user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: send the weekly alert now to every customer that is due (nobody gets two inside 7 days)."""
+    return weekly_alerts.run_locked(_send_weekly_now)
+
+
 @app.get("/reminders/schedule")
 def api_reminder_schedule(user: Dict[str, Any] = Depends(admin_user)):
     """Admin: is the automatic reminder loop on (REMINDER_AUTO=1), how often, and what its last run did."""
@@ -1177,10 +1197,16 @@ def api_add_feedback(data: FeedbackRequest, user: Dict[str, Any] = Depends(curre
 
 
 @app.get("/feedback")
-def api_get_feedback(user: Dict[str, Any] = Depends(current_user)):
+def api_get_feedback(limit: int = 3000, kind: Optional[str] = None, user: Dict[str, Any] = Depends(current_user)):
     if is_admin(user):
-        return get_feedback(None)
-    return get_feedback([c["id"] for c in filter_customers(user, get_customers())])
+        return get_feedback(None, limit, kind)
+    return get_feedback([c["id"] for c in filter_customers(user, get_customers())], limit, kind)
+
+
+@app.get("/feedback/summary")
+def api_feedback_summary(user: Dict[str, Any] = Depends(admin_user)):
+    """Admin: totals, averages, unhappy count and the rating of every service centre (counted in the database)."""
+    return feedback_summary()
 
 
 # --------------------------------------------------

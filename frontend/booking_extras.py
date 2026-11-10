@@ -224,7 +224,7 @@ def suggestions_panel(is_admin: bool = False) -> None:
             a.markdown(f"{icon} **{r.get('customer_name', '')}** · {r.get('vehicle', '')}  \n"
                        f"{'; '.join(r.get('reasons', []))}  \n"
                        f"_Suggested:_ {', '.join(r.get('suggested_services', []))}")
-            if b.button("Book now", key=f"suggest_book_{r.get('customer_id')}", width="stretch"):
+            if not is_admin and b.button("Book now", key=f"suggest_book_{r.get('customer_id')}", width="stretch"):
                 st.session_state["book_customer_id"] = r.get("customer_id")
                 st.session_state["_booking_flash"] = (
                     "Vehicle selected - open the **Book a service** tab and pick the date and centre.")

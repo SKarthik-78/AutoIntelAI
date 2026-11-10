@@ -75,16 +75,46 @@ def add_feedback(
         db.close()
 
 
-def get_feedback(customer_ids: Optional[Iterable[int]] = None, limit: int = 200) -> List[Dict[str, Any]]:
-    """Newest first. customer_ids=None means everyone's (admin only - the API decides)."""
+def get_feedback(customer_ids: Optional[Iterable[int]] = None, limit: int = 3000, kind: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Newest first. customer_ids=None means everyone's (admin only - the API decides). kind: "vehicle" / "service" / None."""
     db = SessionLocal()
     try:
         q = db.query(Feedback)
+        if kind in KINDS:
+            q = q.filter(Feedback.kind == kind)
         if customer_ids is not None:
             ids = list(customer_ids)
             if not ids:
                 return []
             q = q.filter(Feedback.customer_id.in_(ids))
-        return [_to_dict(f) for f in q.order_by(Feedback.id.desc()).limit(max(1, min(limit, 500))).all()]
+        return [_to_dict(f) for f in q.order_by(Feedback.id.desc()).limit(max(1, min(limit, 5000))).all()]
+    finally:
+        db.close()
+
+
+def feedback_summary() -> Dict[str, Any]:
+    """Totals for the admin page, counted in the database so they stay right with thousands of reviews:
+    count + average per kind, how many are unhappy (1-2 stars) and the average service rating per service centre."""
+    from sqlalchemy import case, func
+
+    from backend.models import Booking
+
+    db = SessionLocal()
+    try:
+        out: Dict[str, Any] = {"total": 0, "unhappy": 0, "vehicle": {"count": 0, "avg": 0.0}, "service": {"count": 0, "avg": 0.0}, "centres": []}
+        for kind, n, avg, unhappy in (db.query(Feedback.kind, func.count(Feedback.id), func.avg(Feedback.rating),
+                                                func.sum(case((Feedback.rating <= 2, 1), else_=0))).group_by(Feedback.kind).all()):
+            if kind in KINDS:
+                out[kind] = {"count": int(n), "avg": round(float(avg or 0), 2)}
+            out["total"] += int(n)
+            out["unhappy"] += int(unhappy or 0)
+        rows = (db.query(Booking.dealer_name, func.count(Feedback.id), func.avg(Feedback.rating),
+                         func.sum(case((Feedback.rating <= 2, 1), else_=0)))
+                .select_from(Feedback).outerjoin(Booking, Booking.id == Feedback.booking_id)
+                .filter(Feedback.kind == "service").group_by(Booking.dealer_name).all())
+        out["centres"] = sorted(({"centre": name or "Unknown centre", "reviews": int(n), "avg": round(float(avg or 0), 2),
+                                  "unhappy": int(unhappy or 0)} for name, n, avg, unhappy in rows),
+                                key=lambda r: (-r["avg"], -r["reviews"]))
+        return out
     finally:
         db.close()

@@ -1,35 +1,26 @@
-# Start everything:   docker compose up --build
-#   API       http://localhost:8000/docs
-#   Dashboard http://localhost:8501
-# Put your secrets in a .env file next to this one (SECRET_KEY, EMAIL_PASSWORD, ...). It is never baked into the image.
 services:
   api:
     build: .
-    env_file: .env
-    environment:
-      API_HOST: 0.0.0.0
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000
     ports: ["8000:8000"]
-    volumes:
-      - ./database:/app/database
-      - ./model:/app/model
-      - ./reports:/app/reports
-      - ./uploads:/app/uploads
-      - ./logs:/app/logs
+    env_file: [{path: .env, required: false}]
+    environment:
+      DATABASE_URL: sqlite:////data/autointel.db
+    volumes: ["autointel-data:/data"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')"]
-      interval: 15s
+      test: ["CMD", "curl", "-f", "http://localhost:8000/docs"]
+      interval: 20s
       timeout: 5s
       retries: 5
-    restart: unless-stopped
-
-  web:
+  dashboard:
     build: .
-    command: ["python", "-m", "streamlit", "run", "frontend/dashboard.py", "--server.port", "8501", "--server.address", "0.0.0.0", "--server.headless", "true"]
-    env_file: .env
+    command: streamlit run frontend/dashboard.py --server.port 8501 --server.address 0.0.0.0
+    ports: ["8501:8501"]
+    env_file: [{path: .env, required: false}]
     environment:
       API_URL: http://api:8000
-    ports: ["8501:8501"]
-    depends_on:
-      api:
-        condition: service_healthy
-    restart: unless-stopped
+      DATABASE_URL: sqlite:////data/autointel.db
+    volumes: ["autointel-data:/data"]
+    depends_on: [api]
+volumes:
+  autointel-data:

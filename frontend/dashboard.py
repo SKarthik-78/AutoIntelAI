@@ -11,7 +11,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 import requests
@@ -791,7 +791,7 @@ def _ask_ollama(prompt: str, model_name: str, stream_callback: Optional[Any]) ->
         "stream": stream_callback is not None,
         "keep_alive": "30m",
         # a shorter cap = a shorter wait: CPU generation time is ~ proportional to the tokens written
-        "options": {"num_predict": 160, "temperature": 0.4, "num_ctx": 2048},
+        "options": {"num_predict": 220, "temperature": 0.3, "num_ctx": 3072},
     }
     if stream_callback is None:
         res = requests.post(f"{OLLAMA_BASE}/api/generate", json=payload, timeout=(3, 90))
@@ -834,11 +834,9 @@ def ask_ai(prompt: str, model_label: str = "Qwen 2.5", stream_callback: Optional
     lang = get_current_language()
     # Answer in whatever language the customer wrote the question in (any language the model knows).
     # The sidebar language is only the fallback when the question's language is unclear.
-    localized_prompt = (f"{prompt}\n\nLanguage rule: detect the language of the Customer Question and write the whole answer "
-                        f"in that same language and script. If you cannot tell, answer in {lang}.")
-    # Ask for a concise answer explicitly - the single biggest lever for
-    # cutting real generation time on CPU-only local models.
-    localized_prompt = f"{localized_prompt}\n\nKeep the answer concise: 3 to 5 short sentences."
+    # One short instruction line: every extra word is prompt the CPU has to read before it writes the first word.
+    localized_prompt = (f"{prompt}\n\nReply in the language of the Customer Question (default {lang}), "
+                        "briefly: a short paragraph or a short list.")
 
     provider = st.session_state.get("selected_genai_provider", "multi_tier")
     gemini_key = st.session_state.get("gemini_api_key", None)
@@ -1805,21 +1803,45 @@ def render_page_header(customers: List[Dict[str, Any]]) -> None:
 # ==========================================================
 # Pages
 # ==========================================================
-def fetch_feedback(customer_ids: Optional[List[Any]] = None) -> List[Dict[str, Any]]:
-    """Feedback this account may see (the API scopes it: admin = all, customer = own vehicles)."""
+def fetch_feedback(customer_ids: Optional[List[Any]] = None, limit: int = 200, kind: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Feedback this account may see (the API scopes it: admin = all, customer = own vehicles). Newest first."""
     try:
-        res = requests.get(f"{API_URL}/feedback", headers=_api_headers(), timeout=3)
+        params: Dict[str, Any] = {"limit": limit}
+        if kind:
+            params["kind"] = kind
+        res = requests.get(f"{API_URL}/feedback", params=params, headers=_api_headers(), timeout=5)
         if res.status_code == 200:
-            return res.json()
+            rows = res.json()
+            # An older API (not restarted yet) ignores `kind` and `limit`; then read the database directly instead.
+            if not (kind and any(r.get("kind") != kind for r in rows)) and len(rows) <= limit:
+                return rows
     except requests.RequestException:
         pass
     try:
         from backend.feedback import get_feedback
         if is_admin():
-            return get_feedback(None)
-        return get_feedback([int(i) for i in (customer_ids or []) if i is not None])
+            return get_feedback(None, limit, kind)
+        return get_feedback([int(i) for i in (customer_ids or []) if i is not None], limit, kind)
     except Exception:
         return []
+
+
+def fetch_feedback_summary() -> Optional[Dict[str, Any]]:
+    """Admin: totals counted in the database (so 3,500 reviews are all counted, not just the newest 200)."""
+    if not st.session_state.get("_no_feedback_summary_api"):      # an older API answers 404: do not ask it again every click
+        try:
+            res = requests.get(f"{API_URL}/feedback/summary", headers=_api_headers(), timeout=5)
+            if res.status_code == 200:
+                return res.json()
+            if res.status_code == 404:
+                st.session_state["_no_feedback_summary_api"] = True
+        except requests.RequestException:
+            pass
+    try:                                     # the API has not been restarted with the new code yet: ask the database directly
+        from backend.feedback import feedback_summary
+        return feedback_summary()
+    except Exception:
+        return None
 
 
 def post_feedback(payload: Dict[str, Any]) -> Any:
@@ -2165,32 +2187,70 @@ def _live_telemetry_panel() -> None:
         st.line_chart(trend, height=170)
 
 
-def _admin_feedback_panel() -> None:
-    """Admin overview: what customers wrote."""
-    items = fetch_feedback()
+def _feedback_tool_panel() -> None:
+    """Admin: add / remove the reviews for the past service bookings."""
+    if not st.session_state.get("_fb_upgrade_checked"):        # once per login: old one-line reviews become the detailed ones
+        st.session_state["_fb_upgrade_checked"] = True
+        done = _call_tool(["--upgrade"], "seed_feedback.py")
+        if done and done[1]:
+            st.session_state["_feedback_msg"] = done
+            st.rerun()
+    with st.expander("Feedback"):
+        st.caption("Adds star ratings and comments for the past service bookings, plus a few reviews about the cars. "
+                   "Add the service history first (Bookings page).")
+        msg = st.session_state.pop("_feedback_msg", None)
+        if msg:
+            (st.success if msg[0] == 0 else st.warning)(msg[1] or "Done.")
+        c1, c2, c3 = st.columns(3)
+        if c1.button("Add feedback", key="fb_seed_add", type="primary", width="stretch"):
+            _run_history_tool([], "seed_feedback.py")
+        if c2.button("Replace feedback", key="fb_seed_reset", width="stretch"):
+            _run_history_tool(["--reset"], "seed_feedback.py")
+        if c3.button("Remove feedback", key="fb_seed_remove", width="stretch"):
+            _run_history_tool(["--remove"], "seed_feedback.py")
+
+
+def _centre_rating_table(centres: List[Dict[str, Any]]) -> None:
+    """Average service rating per service centre (counted in the database)."""
+    if not centres:
+        return
+    table = pd.DataFrame([{"Service centre": c["centre"], "Reviews": c["reviews"], "Average rating": c["avg"],
+                           "Unhappy (1-2)": c["unhappy"]} for c in centres])
+    with st.expander(f"Rating by service centre ({len(table)} centres)"):
+        st.caption("Best rated first. Only centres with at least one service review are listed.")
+        st.dataframe(table, hide_index=True, width="stretch", height=min(420, 38 + 35 * len(table)))
+
+
+def _admin_feedback_panel(customers: Optional[List[Dict[str, Any]]] = None) -> None:
+    """Admin overview: what customers wrote. The numbers cover ALL feedback; the lists show the newest ones."""
     st.markdown("<br>", unsafe_allow_html=True)
     st.markdown("#### 💬 Customer feedback")
-    if not items:
+    _feedback_tool_panel()
+    summ = fetch_feedback_summary()
+    if summ is None:                         # no API and no database access: fall back to the newest reviews
+        newest = fetch_feedback(limit=500)
+        v = [f for f in newest if f.get("kind") != "service"]
+        sv = [f for f in newest if f.get("kind") == "service"]
+        mean = lambda rows: round(sum(int(f.get("rating") or 0) for f in rows) / len(rows), 2) if rows else 0.0  # noqa: E731
+        summ = {"total": len(newest), "unhappy": sum(1 for f in newest if int(f.get("rating") or 0) <= 2),
+                "vehicle": {"count": len(v), "avg": mean(v)}, "service": {"count": len(sv), "avg": mean(sv)}, "centres": []}
+    if not summ.get("total"):
         st.caption("No feedback yet - customers can write it on their Overview page.")
         return
-    vehicle_fb = [f for f in items if f.get("kind") != "service"]
-    service_fb = [f for f in items if f.get("kind") == "service"]
+    veh, svc = summ["vehicle"], summ["service"]
 
-    def _avg(rows: List[Dict[str, Any]]) -> str:
-        if not rows:
-            return "No ratings yet"
-        mean = sum(int(f.get("rating") or 0) for f in rows) / len(rows)
-        return f"{mean:.1f} / 5  {_stars(round(mean))}"
+    def _avg(d: Dict[str, Any]) -> str:
+        return f"{d['avg']:.1f} / 5  {_stars(round(d['avg']))}" if d["count"] else "No ratings yet"
 
-    def _count(rows: List[Dict[str, Any]]) -> str:
-        return f"{len(rows)} review{'s' if len(rows) != 1 else ''}"
+    def _count(d: Dict[str, Any]) -> str:
+        return f"{d['count']:,} review{'s' if d['count'] != 1 else ''}"
 
-    unhappy = sum(1 for f in items if int(f.get("rating") or 0) <= 2)
+    unhappy = int(summ.get("unhappy") or 0)
     tiles = (
-        ("🚗 Vehicle rating", _avg(vehicle_fb), _count(vehicle_fb), "#3B82F6"),
-        ("🔧 Service rating", _avg(service_fb), _count(service_fb), "#10B981"),
-        ("Feedback received", str(len(items)), f"{len(vehicle_fb)} vehicle · {len(service_fb)} service", "#8B5CF6"),
-        ("Unhappy (1-2 stars)", str(unhappy), "needs follow-up" if unhappy else "all good", "#EF4444"),
+        ("🚗 Vehicle rating", _avg(veh), _count(veh), "#3B82F6"),
+        ("🔧 Service rating", _avg(svc), _count(svc), "#10B981"),
+        ("Feedback received", f"{summ['total']:,}", f"{veh['count']:,} vehicle · {svc['count']:,} service", "#8B5CF6"),
+        ("Unhappy (1-2 stars)", f"{unhappy:,}", "needs follow-up" if unhappy else "all good", "#EF4444"),
     )
     for col, (label, value, hint, colour) in zip(st.columns(4), tiles):
         col.markdown(
@@ -2200,23 +2260,29 @@ def _admin_feedback_panel() -> None:
             unsafe_allow_html=True,
         )
     st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
-    def _group(rows: List[Dict[str, Any]], empty: str) -> None:
-        if not rows:
+    show = int(st.selectbox("Show the newest", [10, 25, 50, 100, 250], index=0, key="fb_show_n",
+                            help="How many reviews to list in each tab. The numbers above always count every review."))
+    _centre_rating_table(summ.get("centres", []))
+
+    def _group(kind: Optional[str], total: int, avg: float, empty: str) -> None:
+        if not total:
             st.caption(empty)
             return
-        mean = sum(int(f.get("rating") or 0) for f in rows) / len(rows)
-        st.markdown(f'<div class="fb-head">Average {mean:.1f} / 5 {_stars(round(mean))}'
-                    f'<span class="when">{len(rows)} review{"s" if len(rows) != 1 else ""}</span></div>', unsafe_allow_html=True)
-        st.markdown(_html(_feedback_cards(rows[:10], show_customer=True)), unsafe_allow_html=True)
+        rows = fetch_feedback(limit=show, kind=kind)
+        if kind:
+            st.markdown(f'<div class="fb-head">Average {avg:.1f} / 5 {_stars(round(avg))}'
+                        f'<span class="when">{total:,} review{"s" if total != 1 else ""}</span></div>', unsafe_allow_html=True)
+        st.caption(f"Showing the newest {len(rows):,} of {total:,}.")
+        st.markdown(_html(_feedback_cards(rows, show_customer=True)), unsafe_allow_html=True)
 
     tab_all, tab_vehicle, tab_service = st.tabs(
-        [f"All ({len(items)})", f"🚗 Vehicle feedback ({len(vehicle_fb)})", f"🔧 Service feedback ({len(service_fb)})"])
+        [f"All ({summ['total']:,})", f"🚗 Vehicle feedback ({veh['count']:,})", f"🔧 Service feedback ({svc['count']:,})"])
     with tab_all:
-        st.markdown(_html(_feedback_cards(items[:10], show_customer=True)), unsafe_allow_html=True)
+        _group(None, summ["total"], 0.0, "")
     with tab_vehicle:
-        _group(vehicle_fb, "No vehicle feedback yet. Customers write it about their car on their Overview page.")
+        _group("vehicle", veh["count"], veh["avg"], "No vehicle feedback yet. Customers write it about their car on their Overview page.")
     with tab_service:
-        _group(service_fb, "No service feedback yet. Customers can rate a service after a booking is marked Serviced.")
+        _group("service", svc["count"], svc["avg"], "No service feedback yet. Customers can rate a service after a booking is marked Serviced.")
 
 
 def _kpi_hint(label: str, flagged: int, booked: int) -> str:
@@ -2292,7 +2358,7 @@ def page_home(customers: List[Dict[str, Any]]) -> None:
             st.rerun()
         st.markdown("</div>", unsafe_allow_html=True)
 
-    _admin_feedback_panel()
+    _admin_feedback_panel(customers)
     _live_ws_feed()
     _live_telemetry_panel()
 
@@ -2446,6 +2512,47 @@ def _set_alerts_page(page: int) -> None:
     st.session_state["alerts_page"] = page
 
 
+def _weekly_alert_panel() -> None:
+    """Admin: the automatic weekly alert (vehicle details to each customer, once every 7 days)."""
+    try:
+        import booking_extras as bx  # type: ignore
+    except ImportError:
+        try:
+            from frontend import booking_extras as bx  # type: ignore
+        except ImportError:
+            return
+    api_get, api_post = bx.api_get, bx.api_post
+    if st.session_state.get("_no_weekly_alert_api"):
+        return
+    ok, info = api_get("/alerts/weekly/status", timeout=15)
+    if not ok or not isinstance(info, dict):
+        if "not found" in str(info).lower():               # the API has not been restarted with the weekly-alert code: stop asking
+            st.session_state["_no_weekly_alert_api"] = True
+        return
+    on = bool(info.get("enabled"))
+    with st.expander(f"Weekly alert to customers - {'ON' if on else 'OFF'} - {info.get('eligible', 0)} due now"):
+        st.caption(
+            f"Every {info.get('every_days', 7)} days each customer gets their vehicle details (readings, risk, predicted issue, "
+            f"action, next booking) as an in-app notice and an e-mail. Risk levels: {', '.join(info.get('levels', []))}. "
+            "Nobody gets two inside the week, even after a restart."
+        )
+        if not on:
+            st.info("Automatic sending is off. Add WEEKLY_ALERT_AUTO=1 to .env and restart the API to turn it on.")
+        elif info.get("last_run"):
+            st.caption(f"Last run: {info['last_run']}")
+        if info.get("sample"):
+            st.caption(f"Sample message ({info.get('sample_customer', '')}):")
+            st.code(info["sample"], language=None)
+        if st.button("Send weekly alerts now", key="weekly_alert_btn", icon=":material/notifications_active:"):
+            ok2, out = api_post("/alerts/weekly/send", {}, timeout=120)
+            if ok2:
+                st.success(f"Alerted {out['alerted']} customer(s); {out['emails_sent']} e-mail(s) delivered; {out['remaining']} left for the next run.")
+                for pr in out.get("problems", []):
+                    st.warning(pr)
+            else:
+                st.error(f"Could not send: {out}")
+
+
 def page_alerts(customers: List[Dict[str, Any]]) -> None:
     st.subheader(tr("nav_alerts"))
 
@@ -2456,6 +2563,8 @@ def page_alerts(customers: List[Dict[str, Any]]) -> None:
             st.warning(flash_text, icon=":material/warning:")   # stays on screen: something was NOT delivered
         else:
             st.success(flash_text, icon=":material/mark_email_read:")
+
+    _weekly_alert_panel()
 
     # What has been sent so far, and whether each customer has read it yet.
     sent = fetch_all_notifications()
@@ -2568,6 +2677,232 @@ def page_alerts(customers: List[Dict[str, Any]]) -> None:
                     disabled=page >= pages, on_click=_set_alerts_page, args=(page + 1,))
 
 
+# ----------------------------------------------------------
+# AI Assistant: answers that must be right are written from the app's own data, not guessed by the model.
+# ----------------------------------------------------------
+_PRICE_TABLE: Dict[str, Tuple[int, int]] = {      # service: (labour, typical parts) in rupees - same table as the booking estimate
+    "General service": (1500, 1200), "Oil & filter change": (800, 1500), "Brake inspection / repair": (1200, 2500),
+    "Battery check / replacement": (300, 4500), "Tire service & alignment": (900, 1800),
+    "Engine / cooling system check": (1000, 1500), "AC service": (1200, 800), "Full vehicle inspection": (1000, 0),
+}
+_COST_WORDS = ("cost", "coast", "price", "pricing", "charge", "charges", "bill", "amount", "expense", "expensive", "rupee", "rupees",
+               "rupes", "ruppes", "inr", "rs ", "how much", "estimate", "budget", "fees", "fee", "pay")
+_PART_WORDS = {"brake": "Brake inspection / repair", "battery": "Battery check / replacement", "tyre": "Tire service & alignment",
+               "tire": "Tire service & alignment", "alignment": "Tire service & alignment", "engine": "Engine / cooling system check",
+               "coolant": "Engine / cooling system check", "cooling": "Engine / cooling system check", "oil": "Oil & filter change",
+               "filter": "Oil & filter change", "ac ": "AC service", "air condition": "AC service"}
+
+
+def _rupees(x: float) -> str:
+    """Indian digit grouping: 12,34,567."""
+    n = int(round(x))
+    sign, digits = ("-" if n < 0 else ""), str(abs(n))
+    if len(digits) > 3:
+        head, tail = digits[:-3], digits[-3:]
+        groups = []
+        while len(head) > 2:
+            groups.insert(0, head[-2:])
+            head = head[:-2]
+        if head:
+            groups.insert(0, head)
+        digits = ",".join(groups + [tail])
+    return f"{sign}\u20b9{digits}"
+
+
+def _assistant_intent(question: str) -> Optional[str]:
+    """Which questions are answered from data: cost / parts / one component. None = let the AI model answer."""
+    q = f" {str(question).lower()} "
+    if not str(question).isascii():
+        return None
+    if any(w in q for w in _COST_WORDS):
+        return "cost"
+    if any(p in q for p in ("which part", "what part", "affected part", "effect part", "efffect part", "parts in", "parts need", "parts to")):
+        return "parts"
+    for word, kind in (("brake", "brake"), ("tyre", "tyre"), ("tire", "tyre"), ("engine", "engine"), ("temperature", "engine"),
+                       ("battery", "battery"), ("fuel", "fuel"), ("mileage", "fuel")):
+        if word in q:
+            return kind
+    return None
+
+
+def _services_for_question(question: str, c: Dict[str, Any]) -> List[str]:
+    q = f" {str(question).lower()} "
+    named = []
+    for word, svc in _PART_WORDS.items():
+        if word in q and svc not in named:
+            named.append(svc)
+    if named:
+        return named
+    return [svc for svc, _why in _suggest_services(c)]
+
+
+def _cost_answer(question: str, c: Dict[str, Any]) -> str:
+    """Service cost in rupees for the vehicle's own problems (or the part the customer named), GST included."""
+    name = " ".join(str(x) for x in (c.get("company"), c.get("vehicle_model")) if x) or "your vehicle"
+    risk = str(c.get("risk_level") or "Low").lower()
+    factor = {"low": 1.0, "medium": 1.2, "high": 1.5}.get(risk, 1.0)
+    try:
+        from backend.service_extras import GST_PERCENT as gst_pct  # type: ignore
+    except Exception:
+        gst_pct = 18
+    lines, low_total, high_total = [], 0, 0
+    for svc in _services_for_question(question, c):
+        lab, prt = _PRICE_TABLE.get(svc, (0, 0))
+        low, high = lab + round(prt * 0.6), lab + round(prt * factor)
+        low_total += low
+        high_total += high
+        lines.append(f"- {svc}: {_rupees(low)} to {_rupees(high)}")
+    if not lines:
+        return "I could not find a price for that service. Please ask the service centre for a quote."
+    g = 1 + float(gst_pct) / 100
+    return (f"Estimated service cost for your {name} (in Indian rupees, before GST):\n" + "\n".join(lines)
+            + f"\nTotal: {_rupees(low_total)} to {_rupees(high_total)}; with {float(gst_pct):g}% GST about "
+              f"{_rupees(low_total * g)} to {_rupees(high_total * g)}. "
+              "This is only an estimate - the final bill is made by the service centre after the work, and it can also be seen when you book.")
+
+
+def _parts_answer(c: Dict[str, Any]) -> str:
+    """The parts of THIS vehicle that need attention, with the real readings."""
+    name = " ".join(str(x) for x in (c.get("company"), c.get("vehicle_model")) if x) or "your vehicle"
+    found = _suggest_services(c)
+    lines = [f"- {svc}: {why}" for svc, why in found]
+    return (f"Parts of your {name} that need attention:\n" + "\n".join(lines)
+            + "\nAsk 'how much will it cost' to see the price in rupees.")
+
+
+def _quick_answer(kind: str, c: Dict[str, Any]) -> str:
+    """Instant answer for the four quick buttons, written from the vehicle's own readings (no AI model, so no waiting)."""
+    def num(key: str) -> Optional[float]:
+        try:
+            v = c.get(key)
+            return None if v in (None, "") else float(v)
+        except (TypeError, ValueError):
+            return None
+
+    name = " ".join(str(x) for x in (c.get("company"), c.get("vehicle_model")) if x) or "your vehicle"
+    risk = str(c.get("risk_level") or "Low").title()
+    batt, temp, tyre, brake, fuel, km = (num("battery_health"), num("engine_temperature"), num("tire_pressure"),
+                                         num("brake_wear"), num("fuel_efficiency"), num("mileage"))
+    if kind == "battery":
+        if batt is None:
+            return f"No battery reading is recorded for {name} yet. Please add one or ask the service centre to test it."
+        state = ("good" if batt >= 75 else "fair - keep an eye on it" if batt >= 60 else "low - it is close to needing replacement")
+        todo = ("No action needed; re-check at the next service." if batt >= 75 else
+                "Have it load-tested at the next service." if batt >= 60 else
+                "Book a battery test soon; avoid short trips and leaving lights or the stereo on.")
+        return f"The battery health of your {name} is {batt:g}%, which is {state}. {todo}"
+    if kind == "brake":
+        if brake is None:
+            return f"No brake-wear reading is recorded for {name} yet."
+        state = ("good" if brake < 40 else "moderate - plan a check" if brake < 70 else "high - the pads are close to the limit")
+        return (f"Brake wear on your {name} is {brake:g}%, which is {state}. "
+                + ("Routine check at the next service." if brake < 70 else "Book a brake inspection within a week; avoid hard braking until then."))
+    if kind == "tyre":
+        if tyre is None:
+            return f"No tyre-pressure reading is recorded for {name} yet."
+        state = "in the normal range (about 30-35 PSI)" if 28 <= tyre <= 36 else "outside the normal range (about 30-35 PSI)"
+        return (f"Tyre pressure on your {name} is {tyre:g} PSI, which is {state}. "
+                + ("Check it monthly." if 28 <= tyre <= 36 else "Please correct it at a petrol station and check for slow leaks."))
+    if kind == "engine":
+        if temp is None:
+            return f"No engine-temperature reading is recorded for {name} yet."
+        state = "normal" if temp <= 100 else "high" if temp <= 110 else "too high"
+        return (f"Engine temperature of your {name} is {temp:g} C, which is {state}. "
+                + ("No action needed." if temp <= 100 else "Check the coolant level and the cooling system soon; do not drive long distances if it keeps rising."))
+    if kind == "service":
+        parts = []
+        if brake is not None and brake >= 70:
+            parts.append(f"brake pads (wear {brake:g}%)")
+        if batt is not None and batt < 60:
+            parts.append(f"battery ({batt:g}%)")
+        if temp is not None and temp > 105:
+            parts.append(f"cooling system (engine {temp:g} C)")
+        if tyre is not None and not 28 <= tyre <= 36:
+            parts.append(f"tyre pressure ({tyre:g} PSI)")
+        when = {"High": "within 7 days", "Medium": "within the next 2-3 weeks"}.get(risk, "at your regular interval (about every 6 months or 10,000 km)")
+        text = f"A service is recommended {when} for your {name}."
+        if parts:
+            text += " Ask the centre to check: " + ", ".join(parts) + "."
+        if c.get("recommended_action"):
+            text += f" Recommended action: {c.get('recommended_action')}"
+        return text.strip()
+    if kind == "risk":
+        notes = []
+        if batt is not None and batt < 70:
+            notes.append(f"battery health is {batt:g}%")
+        if brake is not None and brake >= 60:
+            notes.append(f"brake wear is {brake:g}%")
+        if temp is not None and temp > 100:
+            notes.append(f"engine temperature is {temp:g} C")
+        if tyre is not None and not 28 <= tyre <= 36:
+            notes.append(f"tyre pressure is {tyre:g} PSI")
+        if km is not None and km > 80000:
+            notes.append(f"mileage is high ({km:,.0f} km)")
+        why = ("because " + ", ".join(notes) + ".") if notes else "because its readings are within normal limits."
+        issue = f" Predicted issue: {c.get('predicted_issue')}." if c.get("predicted_issue") else ""
+        return f"Your {name} is rated {risk} risk {why}{issue}"
+    tips = []
+    if tyre is not None and tyre < 30:
+        tips.append(f"inflate the tyres (now {tyre:g} PSI) to the recommended pressure")
+    else:
+        tips.append("keep tyre pressure at the recommended value")
+    tips.append("drive smoothly - avoid hard acceleration and braking")
+    if temp is not None and temp > 100:
+        tips.append(f"have the cooling system checked (engine {temp:g} C)")
+    tips.append("service the air filter and engine oil on time")
+    now = f" Current fuel efficiency is {fuel:g} km/L." if fuel is not None else ""
+    return f"To improve fuel efficiency of your {name}: " + "; ".join(tips) + "." + now
+
+
+_PROJECT_BLURB = (
+    "About AutoIntel AI: it predicts a vehicle's risk level (Low / Medium / High), the likely issue and a recommended action from "
+    "sensor readings (battery health, engine temperature, tyre pressure, brake wear, fuel efficiency, mileage, age) using a Random Forest "
+    "machine-learning model. Customers book services at service centres, the admin sees all bookings and bills, and customers get "
+    "alerts in the app and by e-mail."
+)
+
+
+def _usd_rate() -> float:
+    try:
+        return max(1.0, float(os.getenv("USD_INR_RATE", "85")))
+    except ValueError:
+        return 85.0
+
+
+def _assistant_facts(question: str, c: Dict[str, Any]) -> str:
+    """Facts computed by the app and handed to the AI model, so it can answer ANY question without inventing numbers.
+    (The model still writes the answer; it is not a canned reply.)"""
+    q = f" {str(question).lower()} "
+    lines = []
+    try:
+        found = _suggest_services(c)
+        lines.append("Parts / services this vehicle needs now: " + "; ".join(f"{svc} ({why})" for svc, why in found) + ".")
+    except Exception:
+        pass
+    if any(w in q for w in _COST_WORDS) or any(w in q for w in ("dollar", "usd", "$", "euro", "pound")):
+        lines.append("Price facts (from the app's own price table):\n" + _cost_answer(question, c))
+        rate = _usd_rate()
+        risk = str(c.get("risk_level") or "Low").lower()
+        factor = {"low": 1.0, "medium": 1.2, "high": 1.5}.get(risk, 1.0)
+        low = sum(_PRICE_TABLE.get(x, (0, 0))[0] + round(_PRICE_TABLE.get(x, (0, 0))[1] * 0.6) for x in _services_for_question(question, c))
+        high = sum(_PRICE_TABLE.get(x, (0, 0))[0] + round(_PRICE_TABLE.get(x, (0, 0))[1] * factor) for x in _services_for_question(question, c))
+        lines.append(f"Same total in US dollars (approximate, 1 US dollar = \u20b9{rate:g}, before GST): "
+                     f"${low / rate:,.0f} to ${high / rate:,.0f}. Use this only if the customer asks for dollars or another currency.")
+    return "\n".join(lines)
+
+
+def _recent_chat_text(turns: int = 3) -> str:
+    """The last few questions and answers, so a follow-up such as 'give it in rupees' is understood."""
+    hist = st.session_state.get("chat_history", [])[-turns:]
+    if not hist:
+        return ""
+    lines = ["Earlier conversation:"]
+    for t in hist:
+        lines.append(f"Customer: {str(t.get('question', ''))[:200]}")
+        lines.append(f"Assistant: {str(t.get('answer', ''))[:300]}")
+    return "\n".join(lines) + "\n\n"
+
+
 def page_assistant(customers: List[Dict[str, Any]]) -> None:
     st.subheader(tr("nav_assistant"))
     st.caption(tr("assistant_reply_language_note"))
@@ -2614,15 +2949,21 @@ def page_assistant(customers: List[Dict[str, Any]]) -> None:
         ("Fuel Advice", f"How can I improve fuel efficiency for {active.get('vehicle_model')}?"),
     ]
     quick_question = None
-    for col, (label, q) in zip(quick_cols, quick_qs):
+    quick_kind = None
+    for col, (label, q), kind in zip(quick_cols, quick_qs, ("battery", "service", "risk", "fuel")):
         if col.button(label, width="stretch", key=f"quick_{label}"):
-            quick_question = q
+            quick_question, quick_kind = q, kind
 
     typed_question = st.chat_input("Ask about battery, engine, service, mileage...")
     mic_question = None
     if st.session_state.voice_enabled:
+        # A small microphone icon; the recorder opens in a pop-over so it no longer takes a whole row of the page.
         # Record in the browser: no PyAudio needed, and it works with the browser's own microphone permission.
-        clip = st.audio_input("🎤 Ask by voice - press the microphone, speak, then press stop", key="assistant_voice_clip")
+        mic_col, hint_col = st.columns([1, 9], vertical_alignment="center")
+        with mic_col.popover("", icon=":material/mic:", help="Ask by voice"):
+            st.caption("Press the microphone, speak, then press stop. The answer is read aloud.")
+            clip = st.audio_input("Ask by voice", key="assistant_voice_clip", label_visibility="collapsed")
+        hint_col.caption("Voice is on - click the microphone to ask by voice; the answer is spoken back.")
         if clip is not None:
             clip_bytes = clip.getvalue()
             clip_id = hash(clip_bytes)
@@ -2639,9 +2980,11 @@ def page_assistant(customers: List[Dict[str, Any]]) -> None:
     question = quick_question or mic_question or typed_question
     if question:
         prompt = f"""
-You are AutoIntel AI, a professional vehicle maintenance assistant.
+You are AutoIntel AI, a friendly, knowledgeable vehicle maintenance assistant. Answer ANY question the customer asks:
+questions about this vehicle, servicing, costs, parts, driving, safety, and also about this project or general topics.
+{_PROJECT_BLURB}
 
-Vehicle: {active.get('vehicle_model')}
+Vehicle: {active.get('company', '')} {active.get('vehicle_model')} (age {active.get('vehicle_age')} years)
 Predicted Issue: {active.get('predicted_issue')}
 Risk Level: {active.get('risk_level')}
 Recommended Action: {active.get('recommended_action')}
@@ -2651,11 +2994,14 @@ Tyre Pressure: {active.get('tire_pressure')} PSI
 Brake Wear: {active.get('brake_wear')} %
 Fuel Efficiency: {active.get('fuel_efficiency')} km/L
 Mileage: {active.get('mileage')} km
+{_assistant_facts(question, active)}
+
+{_recent_chat_text()}Rules: prices are in Indian rupees (\u20b9) unless the customer asks for another currency. Take any numbers about this
+vehicle only from the data above and never invent prices or readings. Answer exactly what was asked (do not repeat an earlier
+answer), use the earlier conversation to understand follow-ups, and be honest when you do not know.
 
 Customer Question:
 {question}
-
-Answer clearly and concisely with maintenance guidance, safety advice, and next steps.
 """
         # Show the user's question immediately, then stream the answer into a
         # live placeholder as it is generated.
@@ -2667,7 +3013,20 @@ Answer clearly and concisely with maintenance guidance, safety advice, and next 
             def _on_stream_update(partial_text: str) -> None:
                 answer_placeholder.markdown(f'<div class="p-chat-bubble-ai">{_bubble_text(partial_text)}▌</div>', unsafe_allow_html=True)
 
-            answer = ask_ai(prompt, model_label=st.session_state.selected_model, stream_callback=_on_stream_update)
+            english = str(get_current_language()).lower().startswith("en")
+            if quick_kind and question == quick_question and english:
+                t0 = time.perf_counter()          # the four buttons: instant, written from the vehicle's readings
+                answer = _quick_answer(quick_kind, active)
+                st.session_state["last_ai_meta"] = {"via": "your vehicle's readings (instant)", "seconds": round(time.perf_counter() - t0, 2)}
+            else:
+                answer = ask_ai(prompt, model_label=st.session_state.selected_model, stream_callback=_on_stream_update)
+                if (st.session_state.get("last_ai_meta") or {}).get("via") == "offline mode":
+                    # no AI model is running: still give a real answer from the app's own data instead of a fixed message
+                    kind = _assistant_intent(question)
+                    answer = (_cost_answer(question, active) if kind == "cost" else _parts_answer(active) if kind == "parts"
+                              else _quick_answer(kind or "risk", active))
+                    st.session_state["last_ai_meta"] = {"via": "your vehicle's data (AI model not running)", "seconds": 0.0}
+
             answer_placeholder.markdown(f'<div class="p-chat-bubble-ai">{_bubble_text(answer)}</div>', unsafe_allow_html=True)
 
             info = st.session_state.get("last_ai_meta") or {}
@@ -2681,10 +3040,10 @@ Answer clearly and concisely with maintenance guidance, safety advice, and next 
             render_browser_tts(answer, key="assistant_auto_tts")   # the answer is read aloud as soon as it appears
 
     if st.session_state.get("last_ai_response") and st.session_state.voice_enabled:
-        cta1, cta2 = st.columns(2)
-        if cta1.button("🔊 Replay voice", key="assistant_replay"):
+        cta1, cta2, _gap = st.columns([1, 1, 8])
+        if cta1.button("", key="assistant_replay", icon=":material/volume_up:", help="Replay the answer aloud"):
             render_browser_tts(st.session_state.last_ai_response, key="assistant_tts")
-        if cta2.button("⏹ Stop voice", key="assistant_stop_voice"):
+        if cta2.button("", key="assistant_stop_voice", icon=":material/stop_circle:", help="Stop the voice"):
             _embed_html("<script>(window.parent.speechSynthesis || window.speechSynthesis).cancel();</script>", height=0)
 
     if st.session_state.chat_history:
@@ -2839,15 +3198,23 @@ def _phone_digits(phone: Any) -> str:
     return "".join(ch for ch in str(phone or "") if ch.isdigit())
 
 
+@st.cache_data(show_spinner=False, ttl=8, max_entries=6)
+def _bookings_from_api(auth: str) -> List[Dict[str, Any]]:
+    """GET /bookings, kept for 8 s per login: one page used to download ALL bookings (~3 MB for 4,700) several times on
+    every click. A failed call raises, so a failure is never cached."""
+    res = requests.get(f"{API_URL}/bookings", headers={"Authorization": auth} if auth else {}, timeout=5)
+    if res.status_code != 200:
+        raise RuntimeError(f"HTTP {res.status_code}")
+    return res.json()
+
+
 def fetch_bookings(customers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Bookings this account may see. The API applies the access rules (admin: all,
     customer: only bookings made with the phone of their own record); if the API
     can't be used, the same rules are applied here to the in-process data."""
     try:
-        res = requests.get(f"{API_URL}/bookings", headers=_api_headers(), timeout=3)
-        if res.status_code == 200:
-            return res.json()
-    except requests.RequestException:
+        return _bookings_from_api(_api_headers().get("Authorization", ""))
+    except (requests.RequestException, RuntimeError, ValueError):
         pass
     try:
         from backend.booking import get_bookings as _get_bookings
@@ -2905,6 +3272,7 @@ def set_booking_status(booking_id: Any, status: str, bill: Optional[Dict[str, An
                 notice = None
             if notice:
                 st.session_state["_service_notice"] = notice      # shown on the Bookings page after the rerun
+            _bookings_from_api.clear()
             return True, ""
         if res.status_code == 422:
             return False, "please check the amounts - no negative numbers, and the discount can't be more than labour + parts."
@@ -2940,6 +3308,7 @@ def create_booking(payload: Dict[str, Any]) -> Any:
     try:
         res = requests.post(f"{API_URL}/booking", json=payload, headers=_api_headers(), timeout=8)
         if res.status_code == 200:
+            _bookings_from_api.clear()
             return True, "", (res.json().get("result") or {})
         if res.status_code == 422:
             return False, "Please check the details - name, phone, vehicle, date and time are all required.", {}
@@ -3016,6 +3385,9 @@ def _available_slots(day: date) -> List[str]:
 
 
 def _booking_form(customers: List[Dict[str, Any]]) -> None:
+    if is_admin():   # booking a service is the customer's own choice; the admin only sees the bookings
+        st.info("Booking a service is done by the customer from their own login. Use All bookings to see every booking.")
+        return
     scoped = visible_customers(customers)
     if not scoped:
         if is_admin():
@@ -3237,6 +3609,89 @@ def _bill_panel(rows: List[Dict[str, Any]]) -> None:
         st.caption("Press **Print bill** on the invoice above, then choose your printer (or 'Save as PDF').")
 
 
+def _bookings_page(rows: List[Dict[str, Any]], order: str, page: int, per_page: int) -> Any:
+    """One page of the bookings table: (rows of that page, index of the first one, page number, number of pages).
+    order: "Booking number" (#1, #2 ...), "Newest first" or "Oldest first" (by booking date)."""
+    def day_key(b: Dict[str, Any]) -> Any:
+        return ((_parse_day(b.get("booking_date")) or date.min).toordinal(), int(b.get("id") or 0))
+
+    if order == "Newest first":
+        ordered = sorted(rows, key=day_key, reverse=True)
+    elif order == "Oldest first":
+        ordered = sorted(rows, key=day_key)
+    else:
+        ordered = sorted(rows, key=lambda b: int(b.get("id") or 0))
+    per_page = max(1, int(per_page))
+    pages = max(1, (len(ordered) + per_page - 1) // per_page)
+    page = min(max(int(page), 1), pages)
+    first = (page - 1) * per_page
+    return ordered[first:first + per_page], first, page, pages
+
+
+def _call_tool(args: List[str], script: str = "seed_service_history.py") -> Optional[Tuple[int, str]]:
+    """Run tools/<script> inside the app, on the SAME database the dashboard and the API use. (exit code, printed text) or None."""
+    import contextlib
+    import importlib.util
+    import io
+
+    path = Path(__file__).resolve().parents[1] / "tools" / script
+    if not path.exists():
+        st.error(f"tools/{script} is missing - copy it into the project's tools folder.")
+        return None
+    root = str(path.parents[1])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    buffer = io.StringIO()
+    try:
+        spec = importlib.util.spec_from_file_location("autointel_tool_" + path.stem, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with contextlib.redirect_stdout(buffer):
+            code = module.main(args)
+    except Exception as exc:  # never crash the page
+        st.error(f"Could not run tools/{script}: {exc}")
+        return None
+    _bookings_from_api.clear()
+    return code, buffer.getvalue().strip()
+
+
+def _run_history_tool(args: List[str], script: str = "seed_service_history.py") -> None:
+    """Button handler: run the tool, remember what it printed, redraw."""
+    out = _call_tool(args, script)
+    if out is None:
+        return
+    st.session_state["_feedback_msg" if script == "seed_feedback.py" else "_history_msg"] = out
+    st.rerun()
+
+
+def _history_panel() -> None:
+    """Admin: add / remove the past service history (other customers, every service centre, with bills)."""
+    with st.expander("Service history and waiting cars - other vehicles, with bills", expanded=False):
+        flash = st.session_state.pop("_history_msg", None)
+        if flash:
+            (st.success if flash[0] == 0 else st.warning)(flash[1] or "Done.")
+        st.caption(
+            "Adds past, already-serviced bookings for every service centre, with other customers' names and a full "
+            "bill each. They can be removed again with the button on the right. Real bookings are never touched."
+        )
+        c1, c2, c3, c4 = st.columns([1.1, 1.3, 1.2, 1.4], vertical_alignment="bottom")
+        per = int(c1.number_input("Per centre", min_value=1, max_value=50, value=8, step=1, key="hist_per_centre"))
+        redo = c2.checkbox("Replace existing", key="hist_replace", help="Delete the earlier history first")
+        if c3.button("Add history", key="hist_add", type="primary", width="stretch"):
+            _run_history_tool(["--per-centre", str(per)] + (["--reset"] if redo else []))
+        if c4.button("Remove history", key="hist_remove", width="stretch"):
+            _run_history_tool(["--remove"])
+        st.markdown("**Cars waiting for service** - bookings that are not serviced yet (some are already overdue)")
+        w1, w2, w3, w4 = st.columns([1.1, 1.3, 1.2, 1.4], vertical_alignment="bottom")
+        waiting = int(w1.number_input("How many", min_value=1, max_value=1000, value=200, step=10, key="pend_count"))
+        redo_w = w2.checkbox("Replace existing", key="pend_replace", help="Delete the earlier waiting cars first")
+        if w3.button("Add waiting cars", key="pend_add", type="primary", width="stretch"):
+            _run_history_tool(["--pending", str(waiting)] + (["--reset"] if redo_w else []))
+        if w4.button("Remove waiting cars", key="pend_remove", width="stretch"):
+            _run_history_tool(["--remove-pending"])
+        st.caption("They appear under **Mark services as done** below: click **Serviced** to enter a bill and finish one.")
+
+
 def _booking_list(customers: List[Dict[str, Any]]) -> None:
     e = html.escape
     admin = is_admin()
@@ -3272,8 +3727,11 @@ def _booking_list(customers: List[Dict[str, Any]]) -> None:
         col.markdown(f'<div class="p-kpi"><div class="p-kpi-label">{label}</div><div class="p-kpi-value">{value}</div></div>', unsafe_allow_html=True)
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
+    if admin:
+        _history_panel()
+
     if not rows:
-        st.info("No bookings yet - use the 'Book a service' tab to create one." if not admin else "No bookings match.")
+        st.info("No bookings yet - use the 'Book a service' tab to create one." if not admin else "No bookings yet - customers book from their own login.")
         return
 
     billing = bill_of is not None   # admins create/edit bills; a customer can only view their own
@@ -3305,7 +3763,25 @@ def _booking_list(customers: List[Dict[str, Any]]) -> None:
         return (0, 0 if d < today else 1, ordinal)  # overdue first (oldest first), then upcoming
 
     # numbered order: #1, #2, #3 ... (status is shown by the coloured pill, not by the row position)
-    shown = sorted(rows, key=lambda b: int(b.get("id") or 0))[:100]
+    # Paged, so a long history (older services of other vehicles) is never cut off. Default: numbered order.
+    order, per_page = "Booking number", 50
+    sig = (len(rows), str(st.session_state.get("booking_search", "")), str(st.session_state.get("booking_center_filter", "")),
+           bool(st.session_state.get("booking_pending_only", False)))
+    if len(rows) > 25:
+        o1, o2, o3 = st.columns([2, 1.4, 1.4])
+        order = o1.selectbox("Order", ["Booking number", "Newest first", "Oldest first"], key="booking_order")
+        per_page = int(o2.selectbox("Rows per page", [25, 50, 100, 200], index=1, key="booking_page_size"))
+        sig += (order, per_page)
+    pages = max(1, (len(rows) + per_page - 1) // per_page)
+    if st.session_state.get("booking_sig") != sig:      # a new filter / order -> back to page 1
+        st.session_state["booking_sig"] = sig
+        st.session_state["booking_page"] = 1
+    page = min(max(int(st.session_state.get("booking_page", 1)), 1), pages)
+    st.session_state["booking_page"] = page             # set BEFORE the widget (a stale page > pages would raise)
+    if len(rows) > 25:
+        page = int(o3.number_input("Page", min_value=1, max_value=pages, step=1, key="booking_page"))
+
+    shown, first, page, pages = _bookings_page(rows, order, page, per_page)
     body = []
     for b in shown:
         d = _parse_day(b.get("booking_date"))
@@ -3328,7 +3804,8 @@ def _booking_list(customers: List[Dict[str, Any]]) -> None:
            "<th>Vehicle</th><th>Service</th><th>Service centre</th><th>Status</th><th>Bill</th></tr>"
     st.markdown(f'<div class="b-wrap"><table class="b-table">{head}{"".join(body)}</table></div>', unsafe_allow_html=True)
     if len(rows) > len(shown):
-        st.caption(f"Showing the first {len(shown)} of {len(rows)} bookings - use the filter to narrow the list.")
+        st.caption(f"Showing {first + 1}-{first + len(shown)} of {len(rows)} bookings (page {page} of {pages}) - "
+                   "use the page box, the order, or the filters above to see the others.")
 
     if not admin:
         if billing:
@@ -3349,7 +3826,13 @@ def _booking_list(customers: List[Dict[str, Any]]) -> None:
     # ---- admin: close the loop once the vehicle has actually been serviced ----
     st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
     st.markdown("#### 🔧 Mark services as done")
-    to_do = sorted(pending, key=sort_key)[:30]
+    todo_limit = 30
+    if len(pending) > 30:
+        todo_limit = int(st.selectbox("Show up to", [30, 60, 100, 200], key="todo_limit",
+                                      help=f"{len(pending)} bookings are waiting; the oldest overdue ones come first"))
+    to_do = sorted(pending, key=sort_key)[:todo_limit]
+    if len(pending) > len(to_do):
+        st.caption(f"Showing {len(to_do)} of {len(pending)} waiting bookings - raise \"Show up to\", or use the filters above.")
     if not to_do:
         st.success("Nothing pending - every booking has been serviced.", icon="✅")
     for b in to_do:
@@ -3379,6 +3862,9 @@ def _booking_list(customers: List[Dict[str, Any]]) -> None:
     if serviced:
         open_form = billing and any(str(st.session_state.get("bill_form")) == str(x.get("id")) for x in serviced)
         with st.expander(f"Serviced ({len(serviced)}) - bills & undo", expanded=open_form):
+            if len(serviced) > 15:
+                st.caption(f"Showing the newest 15 of {len(serviced)} serviced bookings - filter by customer or "
+                           "service centre above to find an older one.")
             for b in sorted(serviced, key=sort_key)[:15]:
                 info, bill_btn, edit_btn, btn = st.columns([4, 1.4, 1.2, 1.1], vertical_alignment="center")
                 total = f" · **{inr(bill_of(b)['total'])}**" if billing and has_bill(b) else ""
@@ -3426,6 +3912,43 @@ def _centres_map(centers: List[Dict[str, Any]], selected_id: Any = None) -> None
                    else f"All {len(rows)} service centres.")
 
 
+def _geocode(query: str) -> Optional[Tuple[float, float]]:
+    """Best-effort address -> (lat, lon) through OpenStreetMap Nominatim; None when offline / not found."""
+    try:
+        res = requests.get("https://nominatim.openstreetmap.org/search",
+                           params={"q": query, "format": "json", "limit": 1, "countrycodes": "in"},
+                           headers={"User-Agent": "AutoIntelAI-dashboard"}, timeout=6)
+        data = res.json() if res.status_code == 200 else []
+        if data:
+            return float(data[0]["lat"]), float(data[0]["lon"])
+    except Exception:
+        pass
+    return None
+
+
+def _find_location(prefix: str, parts: List[str]) -> None:
+    """Button callback: fill <prefix>_lat / <prefix>_lon from the address fields (runs before the widgets redraw)."""
+    query = ", ".join(str(st.session_state.get(k, "")).strip() for k in parts if str(st.session_state.get(k, "")).strip())
+    found = _geocode(query) if query else None
+    if found:
+        st.session_state[f"{prefix}_lat"], st.session_state[f"{prefix}_lon"] = found
+        st.session_state[f"{prefix}_geo_msg"] = ("ok", f"Found: {found[0]:.5f}, {found[1]:.5f}. Check the map, then save.")
+    else:
+        st.session_state[f"{prefix}_geo_msg"] = ("err", "Could not find that place (or no internet). Type the latitude and longitude by hand.")
+
+
+def _point_preview(prefix: str) -> None:
+    msg = st.session_state.pop(f"{prefix}_geo_msg", None)
+    if msg:
+        (st.success if msg[0] == "ok" else st.warning)(msg[1])
+    lat, lon = st.session_state.get(f"{prefix}_lat", 0.0), st.session_state.get(f"{prefix}_lon", 0.0)
+    if lat or lon:
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            st.map(pd.DataFrame([{"lat": lat, "lon": lon}]), latitude="lat", longitude="lon", zoom=10)
+        else:
+            st.error("Latitude must be -90..90 and longitude -180..180.")
+
+
 def _centers_admin() -> None:
     """Admin: where are vehicles being booked, and add / switch off service centres."""
     rows: List[Dict[str, Any]] = []
@@ -3471,9 +3994,14 @@ def _centers_admin() -> None:
         phone = d.text_input("Phone", key="sc_phone")
         address = st.text_input("Address (optional)", key="sc_addr")
         brands = st.text_input("Brands serviced (comma separated; empty = all)", key="sc_brands")
+        st.button("Find location from the address", key="sc_geo", icon=":material/my_location:",
+                  on_click=_find_location, args=("sc", ["sc_name", "sc_addr", "sc_area", "sc_city"]))
+        st.session_state.setdefault("sc_lat", 0.0)
+        st.session_state.setdefault("sc_lon", 0.0)
         e1, e2 = st.columns(2)
-        lat = e1.number_input("Latitude (for the map link, optional)", value=0.0, format="%.5f", key="sc_lat")
-        lon = e2.number_input("Longitude (optional)", value=0.0, format="%.5f", key="sc_lon")
+        lat = e1.number_input("Latitude (shows the centre on the map)", format="%.5f", key="sc_lat")
+        lon = e2.number_input("Longitude", format="%.5f", key="sc_lon")
+        _point_preview("sc")
         if st.button("Add centre", key="sc_add", type="primary"):
             if not name.strip() or not city.strip():
                 st.error("Please enter the centre name and the city.")
@@ -3484,7 +4012,44 @@ def _centers_admin() -> None:
                     payload.update({"latitude": lat, "longitude": lon})
                 if _save(payload):
                     st.success(f"Added {name.strip()} ({city.strip()}).")
+    full = {c.get("id"): c for c in (_service_centers_now() or [])}
     if rows:
+        with st.expander("Edit a centre - address and map location"):
+            labels_e = {f"{r['name']} \u00b7 {r['city']}": r for r in rows}
+            pick_e = st.selectbox("Centre", list(labels_e.keys()), key="sce_pick")
+            cid = labels_e[pick_e]["center_id"]
+            cur_c = full.get(cid, {})
+            k = f"sce{cid}"
+            for fld, val in (("name", cur_c.get("name", "")), ("city", cur_c.get("city", "")), ("area", cur_c.get("area", "")),
+                             ("addr", cur_c.get("address", "")), ("phone", cur_c.get("phone", "")),
+                             ("lat", float(cur_c.get("latitude") or 0.0)), ("lon", float(cur_c.get("longitude") or 0.0))):
+                st.session_state.setdefault(f"{k}_{fld}", val)
+            g1, g2 = st.columns(2)
+            g1.text_input("Centre name", key=f"{k}_name")
+            g2.text_input("City", key=f"{k}_city")
+            g3, g4 = st.columns(2)
+            g3.text_input("Area / locality", key=f"{k}_area")
+            g4.text_input("Phone", key=f"{k}_phone")
+            st.text_input("Address", key=f"{k}_addr")
+            st.button("Find location from the address", key=f"{k}_geo", icon=":material/my_location:", on_click=_find_location,
+                      args=(k, [f"{k}_name", f"{k}_addr", f"{k}_area", f"{k}_city"]))
+            h1, h2 = st.columns(2)
+            h1.number_input("Latitude", format="%.5f", key=f"{k}_lat")
+            h2.number_input("Longitude", format="%.5f", key=f"{k}_lon")
+            _point_preview(k)
+            if st.button("Save centre details", key=f"{k}_save", type="primary"):
+                ss = st.session_state
+                if not str(ss[f"{k}_name"]).strip() or not str(ss[f"{k}_city"]).strip():
+                    st.error("The centre name and the city cannot be empty.")
+                elif not (-90 <= ss[f"{k}_lat"] <= 90 and -180 <= ss[f"{k}_lon"] <= 180):
+                    st.error("Latitude must be -90..90 and longitude -180..180.")
+                else:
+                    payload = {"name": ss[f"{k}_name"].strip(), "city": ss[f"{k}_city"].strip(), "area": ss[f"{k}_area"].strip(),
+                               "address": ss[f"{k}_addr"].strip(), "phone": ss[f"{k}_phone"].strip()}
+                    if ss[f"{k}_lat"] or ss[f"{k}_lon"]:
+                        payload.update({"latitude": ss[f"{k}_lat"], "longitude": ss[f"{k}_lon"]})
+                    if _save(payload, cid):
+                        st.success("Centre saved.")
         with st.expander("Switch a centre on or off / set its capacity"):
             labels = {f"{r['name']} \u00b7 {r['city']}": r for r in rows}
             pick = st.selectbox("Centre", list(labels.keys()), key="sc_pick")
@@ -3588,34 +4153,36 @@ def page_bookings(customers: List[Dict[str, Any]]) -> None:
             bx.suggestions_panel(is_admin())
         except Exception as exc:  # the extras must never take the page down
             st.caption(f"(Reminders are unavailable right now: {type(exc).__name__})")
-    names = ["\U0001f4c5 Book a service", "\U0001f4cb All bookings" if is_admin() else "\U0001f4cb My bookings"]
+    admin_view = is_admin()
+    names = [] if admin_view else ["\U0001f4c5 Book a service"]      # booking is the customer's choice, not the admin's
+    names.append("\U0001f4cb All bookings" if admin_view else "\U0001f4cb My bookings")
     if bx is not None:
         names.append("\U0001f558 Vehicle history")
-    if is_admin():
+    if admin_view:
         names.append("\U0001f4cd Service centres")
-    tabs = st.tabs(names)
-    with tabs[0]:
+    # Only the chosen section is drawn. Streamlit tabs run the code of EVERY tab on every click (history, map, centres...),
+    # which is what made this page slow.
+    if st.session_state.get("bookings_section") not in names:
+        st.session_state["bookings_section"] = names[0]
+    section = st.radio("Section", names, horizontal=True, key="bookings_section", label_visibility="collapsed")
+    if section == names[0] and not admin_view:
         _booking_form(customers)
-    with tabs[1]:
-        if bx is not None and is_admin():
+    elif section == names[1 if not admin_view else 0]:
+        if bx is not None and admin_view:
             try:
                 bx.export_panel({str(c.get("name")): c.get("id") for c in _service_centers_now()})
             except Exception as exc:
                 st.caption(f"(Export is unavailable right now: {type(exc).__name__})")
-        if bx is not None and not is_admin():
+        if bx is not None and not admin_view:
             try:
                 bx.calendar_panel()
             except Exception as exc:
                 st.caption(f"(Calendar export is unavailable right now: {type(exc).__name__})")
         _booking_list(customers)
-    nxt = 2
-    if bx is not None:
-        with tabs[nxt]:
-            bx.history_tab(visible_customers(customers))
-        nxt += 1
-    if is_admin():
-        with tabs[nxt]:
-            _centers_admin()
+    elif section.endswith("Vehicle history") and bx is not None:
+        bx.history_tab(visible_customers(customers))
+    elif admin_view and section.endswith("Service centres"):
+        _centers_admin()
 
 
 _STATUS_STYLE = {
@@ -3886,7 +4453,7 @@ def page_reports(customers: List[Dict[str, Any]]) -> None:
         pass
 
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
-    if st.button("📅 Book a service for this vehicle", key="report_book_btn"):
+    if not is_admin() and st.button("📅 Book a service for this vehicle", key="report_book_btn"):
         st.session_state["book_customer_id"] = customer.get("id")
         st.session_state.current_page = "bookings"
         st.rerun()
@@ -3929,7 +4496,42 @@ def page_settings_wrapper() -> None:
 # ==========================================================
 # Main
 # ==========================================================
+# ----------------------------------------------------------
+# Speed check (off by default): set AUTOINTEL_PROFILE=1 in .env to see, in the sidebar, how long each click took and
+# which server calls were the slowest.
+# ----------------------------------------------------------
+_PROFILE = os.getenv("AUTOINTEL_PROFILE", "0").strip() == "1"
+_PROFILE_LOG: List[Tuple[float, str]] = []
+if _PROFILE and not getattr(requests.sessions.Session.request, "_autointel_timed", False):
+    _orig_request = requests.sessions.Session.request
+
+    def _timed_request(self, method, url, *args, **kwargs):  # type: ignore[no-untyped-def]
+        t0 = time.perf_counter()
+        try:
+            return _orig_request(self, method, url, *args, **kwargs)
+        finally:
+            _PROFILE_LOG.append(((time.perf_counter() - t0) * 1000, f"{str(method).upper()} {str(url).replace(API_URL, '')[:60]}"))
+
+    _timed_request._autointel_timed = True  # type: ignore[attr-defined]
+    requests.sessions.Session.request = _timed_request  # type: ignore[method-assign]
+
+
+def _profile_footer(started: float) -> None:
+    if not _PROFILE:
+        return
+    total = (time.perf_counter() - started) * 1000
+    waiting = sum(ms for ms, _ in _PROFILE_LOG)
+    with st.sidebar.expander(f"Speed check: {total:.0f} ms"):
+        st.caption(f"This click took {total:.0f} ms. {waiting:.0f} ms of it was waiting for {len(_PROFILE_LOG)} server call(s); "
+                   f"the other {max(0, total - waiting):.0f} ms was the dashboard drawing the page.")
+        for ms, what in sorted(_PROFILE_LOG, reverse=True)[:8]:
+            st.text(f"{ms:7.0f} ms  {what}")
+    _PROFILE_LOG.clear()
+
+
 def dashboard_premium_main() -> None:
+    _started = time.perf_counter()
+    _PROFILE_LOG.clear()
     try:
         st.set_page_config(
             page_title="AutoIntel AI - Premium Dashboard",
@@ -4003,6 +4605,7 @@ def dashboard_premium_main() -> None:
         page_settings_wrapper()
     else:
         page_home(customers)
+    _profile_footer(_started)
 
 
 if __name__ == "__main__":
