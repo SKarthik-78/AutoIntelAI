@@ -1,219 +1,119 @@
-"""
-rag/AutoIntel_RAG_Files/rag_pipeline.py
-AutoIntel AI - local Retrieval-Augmented Generation (no internet, no API key).
+"""Offline RAG: retrieves the best passages from rag/docs/*.md (TF-IDF, pure Python).
 
-Knowledge sources (all optional, any mix):
-  knowledge/*.txt|*.md   short service notes written for AutoIntel AI
-  manuals/*.pdf          your own service manuals (needs `pip install pypdf`)
-Documents are cut into passages, indexed with TF-IDF (scikit-learn) and the
-best-matching passages are returned with their source names.
-
-ask_question(question) -> str   answer text, or "" when nothing relevant is found
-                                (backend/chatbot.py then moves on to its next tier)
+ask_question(question) -> str   returns "" when nothing relevant is found,
+so backend.chatbot falls through to the next provider.
 """
 from __future__ import annotations
 
+import math
 import re
-import threading
+from collections import Counter
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
-HERE = Path(__file__).resolve().parent
-KNOWLEDGE_DIR = HERE / "knowledge"
-MANUALS_DIR = HERE / "manuals"
-VECTOR_DIR = HERE / "vector_database"   # persisted TF-IDF index (loaded at start-up)
-EMBED_DIR = HERE / "embeddings"         # readable copy of the indexed passages
-
-MIN_SCORE = 0.12      # below this a passage is not considered relevant
-TOP_K = 2
-MAX_CHARS = 1000      # per passage in the answer
-
-_lock = threading.Lock()
-
-_SYNONYMS = {"tire": "tyre", "mileage": "efficiency", "kmpl": "efficiency", "squeal": "squealing", "gearbox": "transmission",
-             "gear": "transmission", "shifts": "transmission", "overheat": "overheating", "voltage": "voltage"}
+DOCS_DIR = Path(__file__).resolve().parent.parent / "docs"
+MANUALS_DIR = Path(__file__).resolve().parent.parent / "manuals"
+_STOP = set("a an the is are was be to of and or in on for with my me i it this that what how why when do does can should your you at as by from".split())
+_index = None
 
 
-def _stem(word: str) -> str:
-    """Tiny suffix stripper (no extra packages): squealing/squeals -> squeal, brakes -> brake."""
-    for suffix in ("ing", "ed", "es", "s"):
-        if len(word) > len(suffix) + 3 and word.endswith(suffix):
-            return word[: -len(suffix)]
-    return word
-
-
-def _analyzer(text: str):
-    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
-    words = [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if w not in ENGLISH_STOP_WORDS]
-    stems = [_stem(_SYNONYMS.get(w, w)) for w in words]
-    return stems + [f"{a} {b}" for a, b in zip(stems, stems[1:])]
-_state: Dict[str, object] = {"sig": None, "vec": None, "matrix": None, "chunks": [], "dense": None}
-DENSE_WEIGHT = 0.5   # share of the semantic (dense-vector) score in the hybrid ranking
-
-
-def _read_pdf(path: Path) -> str:
-    try:
-        from pypdf import PdfReader
-    except ImportError:
-        return ""
-    try:
-        return "\n".join((page.extract_text() or "") for page in PdfReader(str(path)).pages)
-    except Exception:
-        return ""
-
-
-def _split(text: str, source: str) -> List[Tuple[str, str]]:
-    """Cut text into passages at blank lines / '#' headings, merging tiny pieces."""
-    parts = [p.strip() for p in re.split(r"\n\s*\n|\n(?=#+ )", text) if p.strip()]
-    out: List[Tuple[str, str]] = []
-    buf = ""
-    for p in parts:
-        if len(buf) + len(p) < 800:
-            buf = (buf + "\n" + p).strip()
+def _tokens(text: str) -> List[str]:
+    out = []
+    for w in re.findall(r"[a-z0-9]+", text.lower()):
+        if w in _STOP:
             continue
-        if buf:
-            out.append((buf, source))
-        buf = p
-    if buf:
-        out.append((buf, source))
+        for suf in ("ing", "es", "s"):
+            if len(w) > 4 and w.endswith(suf):
+                w = w[: -len(suf)]
+                break
+        out.append(w)
     return out
 
 
-def _signature() -> Tuple:
-    files = []
-    for folder, pattern in ((KNOWLEDGE_DIR, "*"), (MANUALS_DIR, "*.pdf")):
-        if folder.exists():
-            for f in sorted(folder.glob(pattern)):
-                if f.is_file():
-                    files.append((f.name, f.stat().st_mtime_ns, f.stat().st_size))
-    return tuple(files)
-
-
-def _load_chunks() -> List[Tuple[str, str]]:
+def load_chunks(docs_dir: Path = DOCS_DIR) -> List[Tuple[str, str]]:
     chunks: List[Tuple[str, str]] = []
-    if KNOWLEDGE_DIR.exists():
-        for f in sorted(KNOWLEDGE_DIR.iterdir()):
-            if f.suffix.lower() in (".txt", ".md") and f.is_file():
-                chunks += _split(f.read_text(encoding="utf-8", errors="ignore"), f.stem.replace("_", " "))
-    if MANUALS_DIR.exists():
-        for f in sorted(MANUALS_DIR.glob("*.pdf")):
-            chunks += _split(_read_pdf(f), f.name)
+    for f in sorted(Path(docs_dir).glob("*.md")):
+        text = f.read_text(encoding="utf-8", errors="ignore").strip()
+        title, _, body = text.partition("\n")
+        sentences = re.split(r"(?<=[.!?])\s+", body.strip())
+        for i in range(0, len(sentences), 3):
+            part = " ".join(sentences[i:i + 3]).strip()
+            if part:
+                chunks.append((title.strip(), part))
     return chunks
 
 
-def _save_index(sig, vec, matrix, chunks, dense=None) -> None:
-    """Persist the index so the next start-up does not have to rebuild it (best effort)."""
-    try:
-        import json
-        import pickle
-
-        VECTOR_DIR.mkdir(exist_ok=True)
-        EMBED_DIR.mkdir(exist_ok=True)
-        with open(VECTOR_DIR / "tfidf_index.pkl", "wb") as fh:
-            pickle.dump({"sig": sig, "vec": vec, "matrix": matrix, "chunks": chunks, "dense": dense}, fh)
-        if dense is not None:
-            dense.save(VECTOR_DIR, chunks)
-        rows = [{"id": i, "source": src, "text": txt} for i, (txt, src) in enumerate(chunks)]
-        (EMBED_DIR / "passages.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
-    except Exception:
-        pass
+def _split(title: str, body: str) -> List[Tuple[str, str]]:
+    sentences = re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", body).strip())
+    return [(title, " ".join(sentences[i:i + 3]).strip()) for i in range(0, len(sentences), 3) if sentences[i:i + 3]]
 
 
-def _load_index() -> bool:
-    """Load the persisted index when it still matches the files on disk."""
-    try:
-        import pickle
-
-        with open(VECTOR_DIR / "tfidf_index.pkl", "rb") as fh:
-            data = pickle.load(fh)
-        if data["sig"] != _signature():
-            return False
-        _state.update(data)
-        return True
-    except Exception:
-        return False
-
-
-def store_info() -> Dict[str, object]:
-    """Which vector backend is active (shown in the admin/README): faiss | numpy, embedder, vector count."""
-    dense = _state.get("dense")
-    if dense is None or getattr(dense, "vectors", None) is None:
-        return {"backend": "tfidf-only", "vectors": 0}
-    return {"backend": dense.backend, "embedder": "sbert" if dense.sbert is not None else "lsa",
-            "vectors": int(dense.vectors.shape[0]), "dimensions": int(dense.vectors.shape[1])}
-
-
-def rebuild_index() -> int:
-    """(Re)build the index; returns the number of passages."""
-    from sklearn.feature_extraction.text import TfidfVectorizer
-
-    with _lock:
-        chunks = _load_chunks()
-        _state["sig"] = _signature()
-        _state["chunks"] = chunks
-        if not chunks:
-            _state["vec"] = _state["matrix"] = _state["dense"] = None
-            return 0
-        vec = TfidfVectorizer(analyzer=_analyzer, sublinear_tf=True)
-        _state["matrix"] = vec.fit_transform([c[0] for c in chunks])
-        _state["vec"] = vec
-        dense = None
+def load_manual_chunks(manuals_dir: Path = MANUALS_DIR) -> List[Tuple[str, str]]:
+    """Index every PDF (needs the pypdf package) and .txt file in rag/manuals/."""
+    out: List[Tuple[str, str]] = []
+    folder = Path(manuals_dir)
+    if not folder.is_dir():
+        return out
+    for f in sorted(folder.iterdir()):
+        title = f.stem.replace("_", " ")
         try:
-            from .vector_store import DenseIndex
-            dense = DenseIndex()
-            dense.build(_state["matrix"], [c[0] for c in chunks])
+            if f.suffix.lower() == ".pdf":
+                from pypdf import PdfReader
+                text = " ".join((pg.extract_text() or "") for pg in PdfReader(str(f)).pages)
+            elif f.suffix.lower() == ".txt":
+                text = f.read_text(encoding="utf-8", errors="ignore")
+            else:
+                continue
         except Exception:
-            dense = None
-        _state["dense"] = dense
-        _save_index(_state["sig"], vec, _state["matrix"], chunks, dense)
-        return len(chunks)
+            continue  # unreadable file or pypdf missing: skip it, the built-in guides still work
+        out.extend(_split(title, text))
+    return out
 
 
-def search(question: str, k: int = TOP_K) -> List[Tuple[float, str, str]]:
-    """Return up to k (score, passage, source) tuples, best first."""
-    question = (question or "").strip()
-    if not question:
+def build_index(docs_dir: Path = DOCS_DIR, manuals_dir: Path = MANUALS_DIR) -> dict:
+    chunks = load_chunks(docs_dir) + load_manual_chunks(manuals_dir)
+    toks = [_tokens(t + " " + p) for t, p in chunks]
+    df: Counter = Counter()
+    for t in toks:
+        df.update(set(t))
+    n = max(len(chunks), 1)
+    idf = {w: math.log((n + 1) / (c + 1)) + 1 for w, c in df.items()}
+    vecs = []
+    for t in toks:
+        tf = Counter(t)
+        v = {w: c * idf[w] for w, c in tf.items()}
+        vecs.append((v, math.sqrt(sum(x * x for x in v.values())) or 1.0))
+    return {"chunks": chunks, "idf": idf, "vecs": vecs}
+
+
+def search(question: str, k: int = 2, index: dict | None = None, min_score: float = 0.12):
+    idx = index or _get_index()
+    q = Counter(_tokens(question))
+    qv = {w: c * idx["idf"][w] for w, c in q.items() if w in idx["idf"]}
+    qn = math.sqrt(sum(x * x for x in qv.values()))
+    if not qv or not qn:
         return []
-    if _state["sig"] != _signature():  # files added/edited -> re-index automatically
-        if not _load_index():
-            rebuild_index()
-    vec, matrix, chunks = _state["vec"], _state["matrix"], _state["chunks"]
-    if vec is None or matrix is None:
-        return []
-    from sklearn.metrics.pairwise import linear_kernel
+    scored = []
+    for (title, part), (v, vn) in zip(idx["chunks"], idx["vecs"]):
+        score = sum(x * v.get(w, 0.0) for w, x in qv.items()) / (qn * vn)
+        if score >= min_score:
+            scored.append((score, title, part))
+    scored.sort(reverse=True)
+    return scored[:k]
 
-    scores = linear_kernel(vec.transform([question]), matrix).ravel()  # type: ignore[attr-defined]
-    dense = _state.get("dense")
-    if dense is not None:
-        try:
-            sem = dense.scores(dense.embed_query(question, vec))      # type: ignore[attr-defined]
-            if sem.shape == scores.shape and scores.max() > 0:
-                # hybrid ranking: keyword match gates relevance, semantic similarity re-ranks / lifts near matches
-                scores = (1 - DENSE_WEIGHT) * scores + DENSE_WEIGHT * scores.max() * (sem.clip(min=0) / max(sem.max(), 1e-9))
-        except Exception:
-            pass
-    order = scores.argsort()[::-1][:k]
-    return [(float(scores[i]), chunks[i][0], chunks[i][1]) for i in order if scores[i] >= MIN_SCORE]  # type: ignore[index]
+
+def _get_index() -> dict:
+    global _index
+    if _index is None:
+        _index = build_index()
+    return _index
 
 
 def ask_question(question: str) -> str:
-    try:
-        hits = search(question)
-    except Exception:
-        return ""
+    hits = search(question or "")
     if not hits:
         return ""
-    lines = ["📚 **From the AutoIntel AI service knowledge base**:\n"]
-    for _, passage, source in hits:
-        text = re.sub(r"^#+\s*", "", passage.strip())
-        if len(text) > MAX_CHARS:
-            text = text[:MAX_CHARS].rsplit(" ", 1)[0] + " …"
-        lines.append(f"{text}\n_(source: {source})_\n")
-    return "\n".join(lines).strip()
-
-
-if __name__ == "__main__":
-    import sys
-
-    print(f"{rebuild_index()} passages indexed")
-    print(ask_question(" ".join(sys.argv[1:]) or "What causes engine overheating?") or "(no relevant passage)")
+    best_title = hits[0][1]
+    parts = [p for _, t, p in hits if t == best_title] or [hits[0][2]]
+    # first line = label, second line = topic heading, then the text (the format backend.chatbot parses)
+    return f"Answer from the service guides:\n{best_title}\n" + " ".join(parts)
