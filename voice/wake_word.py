@@ -1,186 +1,166 @@
-"""Wake word "Hey AutoIntel" detection on transcribed text (works offline once text exists)."""
+"""
+voice/wake_word.py - hands-free voice assistant loop.
+
+Say "Hey AutoIntel" (or just "AutoIntel") followed by a command, e.g.
+    "Hey AutoIntel, show battery"        -> runs the command straight away
+    "Hey AutoIntel"  ... "why is my engine overheating"  -> asks "Yes?" and waits
+
+Commands are matched first by backend.voice.execute_command (navigation words);
+anything else is sent to the AI assistant (backend.chatbot.ask_ai) so the
+voice user gets the same tiered answers as the chat box.
+
+Error recovery: the loop never dies on a bad microphone, a dropped network or
+silence.  Failures are counted; the pause between retries grows (1 s, 2 s, 4 s
+... up to 30 s) and resets after the first success.  After `max_errors` hard
+failures in a row it stops by itself and reports why.
+
+Everything hardware-related is injected (listen_fn, speak_fn, handler) so the
+loop is unit-testable without a microphone.
+"""
 from __future__ import annotations
 
-import difflib
 import re
-from typing import Callable, Iterable, Optional
+import threading
+from typing import Callable, Optional, Tuple
 
-WAKE_PHRASES = ("hey autointel", "hey auto intel", "ok autointel", "hello autointel")
+WAKE_WORDS = ("hey autointel", "hi autointel", "ok autointel", "okay autointel", "autointel", "auto intel")
+STOP_PHRASES = ("stop listening", "stop voice", "go to sleep", "goodbye")
 
-
-def _norm(text: str) -> str:
-    return re.sub(r"[^a-z ]", "", (text or "").lower()).strip()
-
-
-def detect_wake_word(text: str, phrases: Iterable[str] = WAKE_PHRASES, cutoff: float = 0.8) -> Optional[str]:
-    """Return the command spoken after the wake word ("" if only the wake word), or None if absent."""
-    t = _norm(text)
-    if not t:
-        return None
-    words = t.split()
-    for phrase in phrases:
-        n = len(phrase.split())
-        for i in range(0, max(len(words) - n + 1, 0)):
-            chunk = " ".join(words[i:i + n])
-            if difflib.SequenceMatcher(None, chunk, phrase).ratio() >= cutoff:
-                return " ".join(words[i + n:])
-    return None
+# listen_fn() -> (text, status); status: ok | silence | unclear | offline | error
+ListenFn = Callable[[], Tuple[str, str]]
 
 
-class WakeWordListener:
-    """Calls listen_fn repeatedly; when the wake word is heard, calls on_wake(command)."""
-
-    def __init__(self, listen_fn: Callable[[], str], on_wake: Callable[[str], object]):
-        self.listen_fn, self.on_wake, self._stop = listen_fn, on_wake, False
-
-    def stop(self) -> None:
-        self._stop = True
-
-    def run(self, max_cycles: Optional[int] = None) -> int:
-        wakes = cycles = 0
-        while not self._stop and (max_cycles is None or cycles < max_cycles):
-            cycles += 1
-            cmd = detect_wake_word(self.listen_fn())
-            if cmd is not None:
-                wakes += 1
-                self.on_wake(cmd)
-        return wakes
+def split_wake_word(heard: str) -> Tuple[bool, str]:
+    """(woke, rest): did `heard` start with / contain a wake word and what follows it."""
+    text = re.sub(r"[^a-z0-9 ]+", " ", (heard or "").lower())
+    text = re.sub(r"\s+", " ", text).strip()
+    for w in sorted(WAKE_WORDS, key=len, reverse=True):
+        i = text.find(w)
+        if i != -1:
+            return True, text[i + len(w):].strip()
+    return False, ""
 
 
-# ---- backward-compatible names used by frontend/pyside_dashboard.py ----
-def split_wake_word(text: str):
-    """Return (heard_wake_word, command)."""
-    cmd = detect_wake_word(text)
-    return (cmd is not None, cmd or "")
+def default_handler(command: str) -> str:
+    """Navigation phrase -> short reply, otherwise ask the AI assistant."""
+    from backend.voice import execute_command
+
+    reply = execute_command(command)
+    if reply and reply != "Command not recognized.":
+        return reply
+    try:
+        from backend.chatbot import ask_ai
+
+        return ask_ai(command) or "Sorry, I have no answer for that."
+    except Exception as exc:
+        return f"The AI assistant is unavailable right now ({exc})."
 
 
 class VoiceLoop:
-    """Background hands-free loop: wake word -> command -> reply. Callbacks run on the worker thread."""
+    def __init__(self, listen_fn: Optional[ListenFn] = None, speak_fn: Optional[Callable[[str], object]] = None,
+                 handler: Optional[Callable[[str], str]] = None,
+                 on_state: Optional[Callable[[str], object]] = None,
+                 on_heard: Optional[Callable[[str], object]] = None,
+                 on_reply: Optional[Callable[[str, str], object]] = None,
+                 max_errors: int = 5, base_delay: float = 1.0, max_delay: float = 30.0,
+                 sleep_fn: Optional[Callable[[float], object]] = None) -> None:
+        if listen_fn is None:
+            from voice.speech_to_text import listen_checked
+            listen_fn = lambda: listen_checked(timeout=5, phrase_limit=12)  # noqa: E731
+        if speak_fn is None:
+            from voice.text_to_speech import text_to_speech
+            speak_fn = text_to_speech
+        self.listen_fn = listen_fn
+        self.speak_fn = speak_fn
+        self.handler = handler or default_handler
+        self.on_state = on_state or (lambda s: None)
+        self.on_heard = on_heard or (lambda s: None)
+        self.on_reply = on_reply or (lambda c, r: None)
+        self.max_errors = max_errors
+        self.base_delay = base_delay
+        self.max_delay = max_delay
+        self._stop = threading.Event()
+        self._sleep = sleep_fn or (lambda sec: self._stop.wait(sec))
+        self.error_streak = 0
+        self.stop_reason = ""
 
-    def __init__(self, on_state=None, on_heard=None, on_reply=None, listen_fn=None, speak_fn=None, command_fn=None):
-        self.on_state = on_state or (lambda *_: None)
-        self.on_heard = on_heard or (lambda *_: None)
-        self.on_reply = on_reply or (lambda *_: None)
-        self._listen, self._speak, self._command = listen_fn, speak_fn, command_fn
-        self._stop = False
-        self._thread = None
+    def stop(self) -> None:
+        self._stop.set()
 
     @property
     def running(self) -> bool:
-        return bool(self._thread and self._thread.is_alive())
+        return not self._stop.is_set()
 
-    def _deps(self):
-        if self._listen is None:
-            from .speech_to_text import transcribe
-            self._listen = transcribe
-        if self._speak is None:
-            from .text_to_speech import speak
-            self._speak = speak
-        if self._command is None:
-            from backend.voice import execute_command
-            self._command = execute_command
+    def _backoff(self) -> float:
+        return min(self.max_delay, self.base_delay * (2 ** max(0, self.error_streak - 1)))
 
-    def step(self) -> bool:
-        """One cycle. Returns True when a command was handled."""
-        self._deps()
-        self.on_state("listening")
-        heard = self._listen()
-        if not heard:
-            return False
-        self.on_heard(heard)
-        cmd = detect_wake_word(heard)
-        if cmd is None:
-            return False
-        if not cmd:
-            self.on_state("wake")
-            self._speak("Yes?")
-            cmd = self._listen()
-            if not cmd:
-                return False
-            self.on_heard(cmd)
-        reply = self._command(cmd)
-        self.on_state("speaking")
-        self.on_reply(reply)
-        self._speak(reply)
-        return True
-
-    def _run(self):
+    def _say(self, text: str) -> None:
         try:
-            while not self._stop:
-                self.step()
-        except Exception as exc:  # never crash the host app
-            self.on_state(f"error: {exc}")
-        finally:
-            self.on_state("stopped")
+            self.speak_fn(text)
+        except Exception:
+            pass                     # a broken speaker must never stop the loop
 
-    def start(self):
-        import threading
-        if self.running:
+    def step(self) -> None:
+        """One listen -> (wake word) -> (command) -> reply cycle."""
+        self.on_state("listening for wake word")
+        text, status = self.listen_fn()
+        if status in ("offline", "error"):
+            self.error_streak += 1
+            self.on_state(f"recovering ({status}, retry {self.error_streak}/{self.max_errors})")
+            if self.error_streak >= self.max_errors:
+                self.stop_reason = ("No microphone or speech package available." if status == "error"
+                                    else "Speech service unreachable (check your internet connection).")
+                self._stop.set()
+                return
+            self._sleep(self._backoff())
             return
-        self._stop = False
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
+        self.error_streak = 0
+        if status != "ok" or not text:
+            return                   # silence / unclear: just listen again
+        self.on_heard(text)
+        woke, rest = split_wake_word(text)
+        if not woke:
+            return
+        if not rest:
+            self.on_state("wake word heard - say your command")
+            self._say("Yes?")
+            text, status = self.listen_fn()
+            if status != "ok" or not text:
+                self._say("I did not catch that.")
+                return
+            self.on_heard(text)
+            rest = text
+        self._run_command(rest)
 
-    def stop(self):
-        self._stop = True
+    def _run_command(self, command: str) -> None:
+        low = command.lower()
+        if any(p in low for p in STOP_PHRASES):
+            self._say("Voice assistant stopped.")
+            self.stop_reason = "stopped by voice"
+            self._stop.set()
+            self.on_state("stopped by voice")
+            return
+        self.on_state("thinking")
+        try:
+            reply = self.handler(command)
+        except Exception as exc:
+            reply = f"Sorry, that command failed ({exc})."
+        self.on_reply(command, reply)
+        self._say(reply)
 
-
-# ---- real-time streaming wake word ----------------------------------------------------------
-class StreamingWakeListener:
-    """Streams microphone frames (30 ms) and reacts the moment a short utterance ends.
-
-    A cheap energy detector finds speech start/end on every frame, so only a short clip is ever
-    transcribed (no long recording buffer) and the trigger fires about 0.4 s after you stop speaking.
-    Optional: pass `detector` (e.g. an openWakeWord/Porcupine wrapper returning True per frame) to
-    trigger on the acoustic model directly.
-    """
-
-    def __init__(self, transcribe_clip, on_wake, rate=16000, frame_ms=30, threshold=500.0,
-                 end_silence_ms=400, min_speech_ms=300, max_speech_ms=4000, detector=None):
-        self.transcribe_clip, self.on_wake, self.detector = transcribe_clip, on_wake, detector
-        self.rate, self.frame_ms, self.threshold = rate, frame_ms, threshold
-        self._end_frames = max(1, end_silence_ms // frame_ms)
-        self._min_frames = max(1, min_speech_ms // frame_ms)
-        self._max_frames = max(1, max_speech_ms // frame_ms)
-        self._clip, self._silent, self._active, self.stopped = [], 0, False, False
-        self._speech = 0
-
-    @staticmethod
-    def _rms(frame) -> float:
-        import numpy as np
-        a = np.asarray(frame, dtype="float64")
-        return float(np.sqrt(np.mean(a * a))) if a.size else 0.0
-
-    def feed(self, frame):
-        """Process one frame. Returns the command text when the wake word fired, else None."""
-        if self.detector is not None and self.detector(frame):
-            self.on_wake("")
-            return ""
-        loud = self._rms(frame) >= self.threshold
-        if loud:
-            self._active, self._silent = True, 0
-            self._speech += 1
-            self._clip.append(frame)
-        elif self._active:
-            self._silent += 1
-            self._clip.append(frame)
-        if self._active and (self._silent >= self._end_frames or len(self._clip) >= self._max_frames):
-            clip, speech = self._clip, self._speech
-            self._clip, self._active, self._silent, self._speech = [], False, 0, 0
-            if speech >= self._min_frames:
-                cmd = detect_wake_word(self.transcribe_clip(clip))
-                if cmd is not None:
-                    self.on_wake(cmd)
-                    return cmd
-        return None
-
-    def stop(self):
-        self.stopped = True
-
-    def run_microphone(self):  # pragma: no cover - needs a real microphone
-        import sounddevice as sd
-        block = int(self.rate * self.frame_ms / 1000)
-        with sd.InputStream(samplerate=self.rate, channels=1, dtype="int16", blocksize=block) as stream:
-            while not self.stopped:
-                data, _ = stream.read(block)
-                self.feed(data[:, 0])
+    def run(self) -> str:
+        """Blocking loop; returns the reason it stopped."""
+        self._stop.clear()
+        self.error_streak = 0
+        self.stop_reason = ""
+        while not self._stop.is_set():
+            try:
+                self.step()
+            except Exception as exc:
+                self.error_streak += 1
+                self.on_state(f"recovering ({exc})")
+                if self.error_streak >= self.max_errors:
+                    self.stop_reason = f"Too many errors: {exc}"
+                    break
+                self._sleep(self._backoff())
+        return self.stop_reason or "stopped"
