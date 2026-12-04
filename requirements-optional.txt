@@ -4,3 +4,4 @@ SpeechRecognition>=3.10  # microphone speech-to-text (also needs PyAudio on a PC
 faiss-cpu>=1.8           # faster vector search for the RAG knowledge base
 chromadb>=0.5            # optional persistent vector store (RAG_STORE=chroma)
 sentence-transformers>=3 # neural embeddings (RAG_EMBEDDER=sbert)
+obd                      # live OBD-II ELM327 adapter stream (tools/obd_stream.py)

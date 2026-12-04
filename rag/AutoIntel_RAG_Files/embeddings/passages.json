@@ -46,16 +46,21 @@
   },
   {
     "id": 9,
+    "source": "AutoIntel_Service_Manual.pdf",
+    "text": "AutoIntel Service Manual\nTransmission\nCheck the transmission fluid level every 20,000 km. Dark or burnt-smelling fluid means it must be replaced.\nSlipping gears, delayed shifting or a shudder while accelerating point to worn clutch plates or low fluid.\nAutomatic transmission fluid is normally changed every 60,000 km.\nClutch\nA clutch that slips under load, a high biting point or a grinding noise when changing gear means the clutch\nplate is worn. Avoid resting your foot on the pedal. A typical clutch lasts 60,000 to 100,000 km.\nCoolant and radiator\nCheck the coolant level when the engine is cold. Replace coolant every 40,000 km or 2 years. A sweet smell,\nwhite smoke or a rising temperature gauge can mean a coolant leak.\nWheel alignment\nAlign the wheels every 10,000 km or after hitting a pothole. A steering wheel that pulls to one side or uneven\ntyre wear shows misalignment."
+  },
+  {
+    "id": 10,
     "source": "BMW_Manual.pdf",
     "text": "BMW Vehicle Maintenance Manual\nBattery: Inspect battery health every 12 months and replace when health falls below 70%.\nEngine: Monitor engine temperature and schedule service if overheating warnings appear.\nBrakes: Inspect brake pads and brake fluid regularly.\nConnected Diagnostics: BMW ConnectedDrive can report predictive maintenance alerts."
   },
   {
-    "id": 10,
+    "id": 11,
     "source": "Mercedes_Manual.pdf",
     "text": "Mercedes-Benz Service Manual\nBattery: Check charging cycles and battery condition during scheduled maintenance.\nTransmission: Monitor gear shifting performance and transmission oil condition.\nCooling System: Inspect coolant levels and engine temperature warnings.\nMercedes me Connect can provide vehicle health and maintenance information."
   },
   {
-    "id": 11,
+    "id": 12,
     "source": "Service_Guide.pdf",
     "text": "AutoIntel AI Service Guide\nPredictive Maintenance Workflow:\n1. Collect vehicle sensor data.\n2. Predict failures using machine learning.\n3. Generate maintenance recommendations.\n4. Use an LLM chatbot to answer maintenance questions.\n5. Schedule preventive service actions."
   }
