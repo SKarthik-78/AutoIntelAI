@@ -27,3 +27,6 @@ test_result.txt
 evaluation_results.csv
 settings.json
 tests/backend/
+_backup_99/
+_to_delete_after_demo/
+data/desktop_settings.json

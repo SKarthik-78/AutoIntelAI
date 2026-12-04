@@ -1,3 +1,0 @@
-Add these lines to your .env (optional):
-REMINDER_AUTO=1
-REMINDER_INTERVAL_MINUTES=360

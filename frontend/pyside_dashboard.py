@@ -784,6 +784,13 @@ class AutoIntelWindow(QMainWindow):
         super().closeEvent(event)
 
     def on_nav_settings(self) -> None:
+        try:
+            from frontend.desktop_settings import SettingsDialog
+            if SettingsDialog is not None:
+                SettingsDialog(self).exec()
+                return
+        except Exception:
+            pass
         QMessageBox.information(
             self,
             "Settings",

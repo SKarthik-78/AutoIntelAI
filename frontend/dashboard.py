@@ -2955,6 +2955,11 @@ def page_assistant(customers: List[Dict[str, Any]]) -> None:
             quick_question, quick_kind = q, kind
 
     typed_question = st.chat_input("Ask about battery, engine, service, mileage...")
+    try:
+        from frontend.web_wake import render_web_wake
+        render_web_wake()
+    except Exception:
+        pass
     mic_question = None
     if st.session_state.voice_enabled:
         # A small microphone icon; the recorder opens in a pop-over so it no longer takes a whole row of the page.
